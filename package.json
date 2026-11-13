@@ -21,9 +21,9 @@
     "google-auth-library": "^10.5.0",
     "google-spreadsheet": "^5.0.2",
     "lucide-react": "^0.536.0",
-    "next": "15.4.5",
-    "next-auth": "^4.24.13",
-    "nodemailer": "^7.0.13",
+    "next": "15.5.29",
+    "next-auth": "^4.24.15",
+    "nodemailer": "^10.5.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "tailwind-merge": "^3.4.0",
@@ -45,8 +45,13 @@
     "@types/topojson-specification": "^1.0.5",
     "dotenv": "^17.2.3",
     "eslint": "^9",
-    "eslint-config-next": "15.4.5",
+    "eslint-config-next": "15.5.29",
     "tailwindcss": "^4",
     "typescript": "^5"
+  },
+  "overrides": {
+    "next-auth": {
+      "nodemailer": "$nodemailer"
+    }
   }
 }

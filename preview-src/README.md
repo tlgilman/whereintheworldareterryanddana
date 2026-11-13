@@ -70,7 +70,7 @@ Commit both the changed source and the rebuilt `app.js` and `app.js.map`.
 
 - The page finds its files (maps, photos, outlines) next to `app.js`, wherever the page itself is served from.
   In `index.html` the links to them are written out in full (`/preview/...`).
-- `app/route.ts` compresses the page itself, because Next compresses its own pages but not what a route returns.
+- `app/route.ts` sends the page as plain HTML. From Next.js 15.5 on, Next strips `Content-Encoding` from what a route returns, so the page can no longer compress itself; the server and hosting compress it instead.
 - The few letters of the neon wordmark and the sign-off line are embedded in `index.html` as a tiny font, so
   they are there from the first paint. If that text changes to use other letters, the browser fetches the full
   Yellowtail font by itself.

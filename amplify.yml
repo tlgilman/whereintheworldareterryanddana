@@ -3,6 +3,10 @@ frontend:
   phases:
     preBuild:
       commands:
+        # Node 22 (LTS). nodemailer 10 needs Node 20 or newer, and Node 18 and 20 no longer get security fixes.
+        - nvm install 22
+        - nvm use 22
+        - node --version
         - npm ci
     build:
       commands:
