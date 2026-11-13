@@ -1,0 +1,21 @@
+app/admin/page.tsx
+  s_6987bea4f30415::t_c99d6b6ef7a6aa 108-115
+  s_6987bea4f30415::t_283a1dbe1ef5b0 15-16,25-45,47-48
+  s_6987bea4f30415::t_f6c43616f0d17b 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04a3a41c690c29aeb6493b430aecc6ebc8512fe5",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
