@@ -12,6 +12,8 @@ export default function AdminDashboard() {
   const router = useRouter();
   const [trips, setTrips] = useState<TravelData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const isAdmin = session?.user?.role === "admin";
 
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -20,21 +22,34 @@ export default function AdminDashboard() {
   }, [status, router]);
 
   useEffect(() => {
-    if (session?.user?.role === "admin") {
-      fetch("/api/travel-data")
-        .then((res) => res.json())
-        .then((data) => {
-          setTrips(data);
-          setLoading(false);
-        });
-    }
-  }, [session]);
+    if (!isAdmin) return;
+    // When the Google Sheet cannot be read, /api/travel-data answers with an error object, not a list.
+    // Treating that as the list of trips crashed the whole page ("x.map is not a function").
+    fetch("/api/travel-data")
+      .then(async (res) => {
+        const data: unknown = await res.json().catch(() => null);
+        if (res.ok && Array.isArray(data)) {
+          setTrips(data as TravelData[]);
+          setLoadError(null);
+          return;
+        }
+        const body = (data ?? {}) as { error?: string; details?: string };
+        setTrips([]);
+        setLoadError([body.error || `The server answered ${res.status}`, body.details].filter(Boolean).join(": "));
+      })
+      .catch((error: unknown) => {
+        setTrips([]);
+        setLoadError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => setLoading(false));
+  }, [isAdmin]);
 
-  if (status === "loading" || loading) {
+  // Only an administrator's page waits for the trips; anyone else goes straight to "Access Denied".
+  if (status === "loading" || (isAdmin && loading)) {
     return <div className="p-8">Loading...</div>;
   }
 
-  if (session?.user?.role !== "admin") {
+  if (!isAdmin) {
     return <div className="p-8">Access Denied</div>;
   }
 
@@ -89,6 +104,14 @@ export default function AdminDashboard() {
           <div className="p-6 border-b border-gray-100 flex items-center justify-between">
             <h2 className="text-lg font-bold text-gray-900">Travel Destinations ({trips.length})</h2>
           </div>
+
+          {loadError && (
+            <div role="alert" className="px-6 py-4 bg-amber-50 border-b border-amber-200 text-sm text-amber-900">
+              <p className="font-semibold">The trips could not be loaded from the Google Sheet.</p>
+              <p className="mt-1 break-words">{loadError}</p>
+              <p className="mt-1">System Status shows which settings are missing.</p>
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200 text-sm">
