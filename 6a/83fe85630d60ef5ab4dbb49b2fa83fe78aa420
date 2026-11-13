@@ -1,0 +1,38 @@
+preview-src/index.html
+  s_6987bea4f30415::t_347ab100bc314b 38
+  s_6987bea4f30415::t_82fa26f7662918 433
+DEPLOYMENT.md
+  s_6987bea4f30415::t_b75655f780442b 12,14-17
+SETUP_GOOGLE_SHEETS.md
+  s_6987bea4f30415::t_5010d750d7d99b 5-7
+  s_6987bea4f30415::t_c559635809bff8 8-17,19-36,41,43,45-46,49-50,52,59,68
+  s_6987bea4f30415::t_291ceeac71420b 55-56
+preview-src/README.md
+  s_6987bea4f30415::t_f05b814f9726a1 7,66
+  s_6987bea4f30415::t_f4fe0f7e06f4f1 85
+app/home-page.json
+  s_6987bea4f30415::t_27b0cd2df41905 1
+components/Navigation.tsx
+  s_6987bea4f30415::t_78cbb23a367419 112,116,120
+  s_6987bea4f30415::t_ecbd727f505f93 103
+  s_6987bea4f30415::t_d824e6b1b0cf53 26
+  s_6987bea4f30415::t_f86790740b8617 6,8-9,15
+next.config.ts
+  s_6987bea4f30415::t_1be2a1c8d2d787 10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a83fe85630d60ef5ab4dbb49b2fa83fe78aa420",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
