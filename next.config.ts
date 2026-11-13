@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/preview", destination: "/", permanent: false },
       { source: "/preview/index.html", destination: "/", permanent: false },
+      // The previous site has been retired; old links to it land on the front door.
+      { source: "/previous", destination: "/", permanent: true },
     ];
   },
   // The TRS-80 games are static files in public/games, so they answer only to

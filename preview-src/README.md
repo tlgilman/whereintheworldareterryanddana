@@ -4,7 +4,7 @@ The site's front door, `/`, is a plain HTML, CSS and JavaScript page. It uses no
 Next.js app except the data the app already serves.
 
 It started life as a preview, which is why its folders are still called `preview`. The site as it was before
-lives on at `/previous`, and the new page links to it as "Previous site".
+has been retired; old links to `/previous` are sent to `/` by a redirect in `next.config.ts`.
 
 ## What is where
 
@@ -21,7 +21,6 @@ lives on at `/previous`, and the new page links to it as "Previous site".
 | `public/preview/fonts/` | Overpass, Yellowtail and Caveat (SIL Open Font License) |
 | `public/preview/og.jpg` | The picture shown when the link is shared |
 | `preview-src/js/` | The source modules |
-| `app/previous/page.tsx` | The previous site's home page |
 
 The old preview addresses, `/preview` and `/preview/index.html`, are sent to `/` by redirects in `next.config.ts`.
 
@@ -64,7 +63,7 @@ Commit both the changed source and the rebuilt `app.js` and `app.js.map`.
   fails (the service behind it goes to sleep when nobody has visited for a while), the page asks again.
 - `/api/photos`: photos added on the site. They join the photos that ship with the page.
 - `/api/auth/session`: only to show "Signed in as" in the footer.
-- `/api/track-visitor`: the same visit count the previous site keeps.
+- `/api/track-visitor`: the visit log shown on the admin Visitors page.
 - `api.open-meteo.com`: the weather. Free, no key. If it cannot be reached the weather line is left out.
 
 ## Good to know
@@ -83,7 +82,4 @@ Commit both the changed source and the rebuilt `app.js` and `app.js.map`.
   next to nothing of the globe at every screen size.
 - Adding `?globe=canvas` to the address forces the simpler Earth renderer and `?globe=webgl` forces WebGL.
   Useful when testing.
-- `/previous` is marked `noindex`, so search engines list the new page and not the old one.
-- When the previous site is retired: delete `app/previous`, the "Previous site" links in `index.html`, and
-  whatever else of the old pages is no longer wanted. The Picture Book, sign-in, admin and games pages are
-  separate and still in use.
+- The Picture Book, sign-in, admin and games pages are separate React or static pages and are still in use.

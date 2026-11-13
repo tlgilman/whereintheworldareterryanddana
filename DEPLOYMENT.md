@@ -9,8 +9,12 @@ You must configure the following environment variables in your deployment platfo
 | Variable Name | Description | How to Get It |
 | :--- | :--- | :--- |
 | `GOOGLE_SHEET_ID` | The ID of your Google Sheet. | From the URL of your Google Sheet: `docs.google.com/spreadsheets/d/[ID]/edit` |
-| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Email of the Google Service Account. | From Google Cloud Console > IAM & Admin > Service Accounts. |
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Email of the Google Service Account. | From Google Cloud Console > IAM & Admin > Service Accounts. See `SETUP_GOOGLE_SHEETS.md`. |
 | `GOOGLE_PRIVATE_KEY` | Private key for the Service Account. | Generated when creating a key in Google Cloud Console. **Must include `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----`.** |
+
+> **Keep the Google side free.** The service account must live in a Google Cloud project with **no billing
+> account**, and must have **no project role** (its only access is the shared spreadsheet). Then a leaked key
+> cannot cost anything. Full steps and the reason are in `SETUP_GOOGLE_SHEETS.md`.
 | `NEXTAUTH_SECRET` | Secret key for NextAuth. | Generate one using `openssl rand -base64 32` or any random string generator. |
 | `NEXTAUTH_URL` | The URL of your deployed site. | Your domain name (e.g., `https://www.example.com`). |
 

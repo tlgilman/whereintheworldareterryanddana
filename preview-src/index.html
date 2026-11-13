@@ -35,7 +35,7 @@
     document.documentElement.className += ' failed';
     document.getElementById('tab').textContent = 'Sorry';
     place.className = 'place long'; place.textContent = 'Something went wrong';
-    region.innerHTML = 'Please reload, or use <a href="/previous">the previous site</a> for now.';
+    region.innerHTML = 'Please reload, or try again in a little while.';
   };
   /* Only this page's own code counts: browsers, apps and extensions add scripts that can raise errors of their own. */
   window.addEventListener('error', function (event) { if (!window.__trip && /\/app\.js/.test(String(event.filename || ''))) window.__fail(); });
@@ -430,7 +430,7 @@ dialog.viewer::backdrop{background:rgba(5,9,26,.6)}
           <a href="#plan">What's next</a>
           <a href="#log">Every stop</a>
         </nav>
-        <a class="site" href="/previous">Previous site</a>
+        <a class="site" href="/pictures">Picture Book</a>
       </header>
 
       <section class="stage" id="stage" aria-label="Where we are">
@@ -555,7 +555,6 @@ dialog.viewer::backdrop{background:rgba(5,9,26,.6)}
       <li><a href="/pictures">Picture Book</a></li>
       <li><a href="/games/index.html">Retro games</a></li>
       <li id="account"><a href="/auth/signin">Sign in</a></li>
-      <li><a href="/previous">Previous site</a></li>
     </ul>
     <p class="fine" id="foot"></p>
   </div>
