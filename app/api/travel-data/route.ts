@@ -13,13 +13,15 @@ export async function GET() {
     // In a real scenario, we might want to merge or fallback.
     
     return NextResponse.json(data);
-  } catch (error: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  } catch (error) {
     console.error('API Error:', error);
-    return NextResponse.json({ 
-      error: 'Failed to fetch travel data', 
-      details: error.message,
-      stack: error.stack 
-    }, { status: 500 });
+    // Anyone can call this, so a visitor only learns that it failed. The reason goes to an administrator
+    // alone (the admin dashboard shows it); the full error, with its stack, stays in the server log.
+    const session = await getServerSession(authOptions).catch(() => null);
+    const details = session?.user?.role === 'admin'
+      ? (error instanceof Error ? error.message : String(error))
+      : undefined;
+    return NextResponse.json({ error: 'Failed to fetch travel data', details }, { status: 500 });
   }
 }
 
