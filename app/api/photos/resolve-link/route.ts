@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
 function cleanGoogleCdnUrl(url: string): string {
   if (url.includes("googleusercontent.com") || url.includes("ggpht.com")) {
@@ -9,6 +12,12 @@ function cleanGoogleCdnUrl(url: string): string {
 }
 
 export async function GET(request: NextRequest) {
+  // The server fetches Google Photos links it is given, so only signed-in people may use this: the same rule as uploading.
+  const session = await getServerSession(authOptions).catch(() => null);
+  if (!session?.user) {
+    return NextResponse.json({ error: "Please sign in to add photos." }, { status: 401 });
+  }
+
   try {
     const { searchParams } = new URL(request.url);
     const targetUrl = searchParams.get("url");
@@ -21,11 +30,7 @@ export async function GET(request: NextRequest) {
     cleanUrl = cleanGoogleCdnUrl(cleanUrl);
 
     // If it's a Google Photos app shortlink or share link
-    if (
-      cleanUrl.includes("photos.app.goo.gl") ||
-      cleanUrl.includes("photos.google.com/share") ||
-      cleanUrl.includes("goo.gl/photos")
-    ) {
+    if (isGooglePhotosShareLink(cleanUrl)) {
       const response = await fetch(cleanUrl, {
         redirect: "follow",
         headers: {

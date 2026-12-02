@@ -5,15 +5,35 @@ interface ExtractedAlbumResult {
   albumUrl: string;
 }
 
+/**
+ * Whether a link is a Google Photos sharing link, judged by its real address. The server fetches these
+ * links, so a link that merely mentions one of these addresses somewhere (for example
+ * http://10.0.0.1/?photos.app.goo.gl) must not pass.
+ */
+export function isGooglePhotosShareLink(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+  switch (url.hostname) {
+    case "photos.app.goo.gl":
+      return true;
+    case "goo.gl":
+      return url.pathname.startsWith("/photos/");
+    case "photos.google.com":
+      return url.pathname.startsWith("/share/") || url.pathname.startsWith("/album/");
+    default:
+      return false;
+  }
+}
+
 export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlbumResult> {
   const cleanUrl = albumUrl.trim().replace(/[?&]authuser=\d+/g, "");
 
-  if (
-    !cleanUrl.includes("photos.app.goo.gl") &&
-    !cleanUrl.includes("photos.google.com/share") &&
-    !cleanUrl.includes("goo.gl/photos") &&
-    !cleanUrl.includes("photos.google.com/album")
-  ) {
+  if (!isGooglePhotosShareLink(cleanUrl)) {
     throw new Error("Invalid Google Photos album link.");
   }
 
