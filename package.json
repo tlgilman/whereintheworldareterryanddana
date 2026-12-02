@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/postcss": "^4.1.18",
     "@types/bcryptjs": "^2.4.6",
     "@types/d3-geo": "^3.1.0",
     "@types/d3-selection": "^3.0.10",
@@ -46,10 +46,13 @@
     "dotenv": "^17.2.3",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
-    "tailwindcss": "^4",
+    "tailwindcss": "^4.1.18",
     "typescript": "^5"
   },
   "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
     "next-auth": {
       "nodemailer": "$nodemailer"
     }
