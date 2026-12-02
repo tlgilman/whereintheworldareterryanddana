@@ -1,4 +1,4 @@
-import { GoogleSpreadsheet } from 'google-spreadsheet';
+import { GoogleSpreadsheet, GoogleSpreadsheetWorksheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
 import { TravelData } from '@/app/types/Travel-data';
 import { User } from '@/app/types/User';
@@ -182,18 +182,36 @@ export interface VisitorData {
   timestamp?: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ensureVisitorsHeader = async (sheet: any) => {
+const VISITOR_HEADERS = ['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent'];
+const USER_HEADERS = ['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt'];
+
+// google-spreadsheet v5 throws from `headerValues` until the header row has been loaded.
+const headerRowLoaded = (sheet: GoogleSpreadsheetWorksheet) => {
   try {
-    if (!sheet.headerValues || !sheet.headerValues.includes('state')) {
+    return sheet.headerValues.length > 0;
+  } catch {
+    return false;
+  }
+};
+
+// What loadHeaderRow throws when a tab's first row is empty.
+const isEmptyHeaderRowError = (e: unknown) =>
+  e instanceof Error && /No values in the header row|All your header cells are blank/.test(e.message);
+
+// Writes `defaultHeaders` only when a tab's first row is empty, or lacks `requiredHeader` (a column added later).
+// Any other error is passed on, so a failed read can never overwrite the header row.
+const ensureSheetHeaders = async (sheet: GoogleSpreadsheetWorksheet, defaultHeaders: string[], requiredHeader?: string) => {
+  if (!headerRowLoaded(sheet)) {
+    try {
       await sheet.loadHeaderRow();
-      if (!sheet.headerValues.includes('state')) {
-        await sheet.setHeaderRow(['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent']);
-      }
+    } catch (e) {
+      if (!isEmptyHeaderRowError(e)) throw e;
+      await sheet.setHeaderRow(defaultHeaders);
+      return;
     }
-  } catch (e) {
-    console.error('Error ensuring Visitors header:', e);
-    await sheet.setHeaderRow(['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent']);
+  }
+  if (requiredHeader && !sheet.headerValues.includes(requiredHeader)) {
+    await sheet.setHeaderRow(defaultHeaders);
   }
 };
 
@@ -202,13 +220,12 @@ export const trackVisit = async (data: VisitorData) => {
     const doc = await getDoc();
 
     let sheet = doc.sheetsByTitle['Visitors'];
-    const visitorHeaders = ['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent'];
 
     if (!sheet) {
       sheet = await doc.addSheet({ title: 'Visitors' });
-      await sheet.setHeaderRow(visitorHeaders);
+      await sheet.setHeaderRow(VISITOR_HEADERS);
     } else {
-      await ensureVisitorsHeader(sheet);
+      await ensureSheetHeaders(sheet, VISITOR_HEADERS, 'state');
     }
 
     await sheet.addRow({
@@ -232,7 +249,7 @@ export const getVisitors = async (): Promise<VisitorData[]> => {
     const sheet = doc.sheetsByTitle['Visitors'];
     if (!sheet) return [];
 
-    await ensureVisitorsHeader(sheet);
+    await ensureSheetHeaders(sheet, VISITOR_HEADERS, 'state');
 
     const rows = await sheet.getRows();
     return rows.map(row => ({
@@ -250,20 +267,6 @@ export const getVisitors = async (): Promise<VisitorData[]> => {
   });
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ensureUsersHeader = async (sheet: any) => {
-  try {
-    if (!sheet.headerValues || !sheet.headerValues.includes('mustChangePassword')) {
-      await sheet.loadHeaderRow();
-      if (!sheet.headerValues.includes('mustChangePassword')) {
-        await sheet.setHeaderRow(['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt']);
-      }
-    }
-  } catch (e) {
-    console.error('Error ensuring Users header row:', e);
-  }
-};
-
 export const getUsers = async (): Promise<User[]> => {
   const now = Date.now();
   if (usersCache && now - usersCache.timestamp < DATA_CACHE_TTL) {
@@ -276,10 +279,10 @@ export const getUsers = async (): Promise<User[]> => {
 
     if (!sheet) {
       sheet = await doc.addSheet({ title: 'Users' });
-      await sheet.setHeaderRow(['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt']);
+      await sheet.setHeaderRow(USER_HEADERS);
       return [];
     } else {
-      await ensureUsersHeader(sheet);
+      await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
     }
 
     const rows = await sheet.getRows();
@@ -311,9 +314,9 @@ export const createUser = async (user: Omit<User, 'createdAt' | 'updatedAt'>): P
 
     if (!sheet) {
       sheet = await doc.addSheet({ title: 'Users' });
-      await sheet.setHeaderRow(['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt']);
+      await sheet.setHeaderRow(USER_HEADERS);
     } else {
-      await ensureUsersHeader(sheet);
+      await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
     }
 
     const timestamp = new Date().toISOString();
@@ -346,7 +349,7 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
     const sheet = doc.sheetsByTitle['Users'];
     if (!sheet) return null;
 
-    await ensureUsersHeader(sheet);
+    await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
 
     const rows = await sheet.getRows();
     const row = rows.find(r => r.get('email')?.toLowerCase() === email.toLowerCase());
@@ -381,21 +384,6 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
       updatedAt: timestamp,
     };
   });
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const ensureSheetHeaders = async (sheet: any, defaultHeaders: string[]) => {
-  try {
-    if (!sheet.headerValues || sheet.headerValues.length === 0) {
-      await sheet.loadHeaderRow();
-      if (!sheet.headerValues || sheet.headerValues.length === 0) {
-        await sheet.setHeaderRow(defaultHeaders);
-      }
-    }
-  } catch (e) {
-    console.log('Sheet header row empty or missing, initializing headers...', e);
-    await sheet.setHeaderRow(defaultHeaders);
-  }
 };
 
 export const getPhotos = async (): Promise<Photo[]> => {
