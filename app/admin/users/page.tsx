@@ -20,6 +20,16 @@ import {
   Clock,
 } from "lucide-react";
 
+// What happened to the email carrying a temporary password: sent, printed by a development server with no email
+// settings, or failed (then the admin hands the password over).
+type EmailOutcome = "sent" | "printed" | "failed";
+
+function emailOutcome(data: { emailSent?: boolean; emailSimulated?: boolean }): EmailOutcome {
+  if (data.emailSent) return "sent";
+  if (data.emailSimulated) return "printed";
+  return "failed";
+}
+
 export default function AdminUsersPage() {
   const { data: session } = useSession();
   const router = useRouter();
@@ -42,7 +52,7 @@ export default function AdminUsersPage() {
   const [tempPasswordNotice, setTempPasswordNotice] = useState<{
     email: string;
     tempPassword: string;
-    simulated: boolean;
+    outcome: EmailOutcome;
   } | null>(null);
 
   const fetchUsers = async () => {
@@ -102,18 +112,22 @@ export default function AdminUsersPage() {
         throw new Error(data.error || "Failed to create user");
       }
 
+      const outcome = emailOutcome(data);
       setStatus({
         type: "success",
-        message: `User ${formData.email} created successfully! Welcome email ${
-          data.emailSimulated ? "generated (logged to console)" : "sent"
-        }.`,
+        message:
+          outcome === "sent"
+            ? `User ${formData.email} created. A welcome email with the temporary password was sent.`
+            : outcome === "printed"
+            ? `User ${formData.email} created. This server has no email settings, so the welcome email was printed in its output.`
+            : `User ${formData.email} created, but the welcome email could not be sent. Give them the temporary password below yourself.`,
       });
 
       if (data.tempPassword) {
         setTempPasswordNotice({
           email: formData.email,
           tempPassword: data.tempPassword,
-          simulated: data.emailSimulated,
+          outcome,
         });
       }
 
@@ -148,18 +162,22 @@ export default function AdminUsersPage() {
         throw new Error(data.error || "Failed to resend email");
       }
 
+      const outcome = emailOutcome(data);
       setStatus({
         type: "success",
-        message: `New temporary password generated & email ${
-          data.emailSimulated ? "logged" : "sent"
-        } to ${email}!`,
+        message:
+          outcome === "sent"
+            ? `New temporary password set and emailed to ${email}.`
+            : outcome === "printed"
+            ? `New temporary password set for ${email}. This server has no email settings, so the email was printed in its output.`
+            : `New temporary password set for ${email}, but the email could not be sent. Give them the password below yourself.`,
       });
 
       if (data.tempPassword) {
         setTempPasswordNotice({
           email: email,
           tempPassword: data.tempPassword,
-          simulated: data.emailSimulated,
+          outcome,
         });
       }
 
@@ -287,9 +305,11 @@ export default function AdminUsersPage() {
             </div>
 
             <p className="text-xs text-blue-200">
-              {tempPasswordNotice.simulated
-                ? "💡 Note: SMTP credentials (SMTP_HOST, SMTP_USER, SMTP_PASS) were not passed to the server build. The email was logged to server output."
-                : "✅ An automated welcome email containing this password has been sent to the user's inbox."}
+              {tempPasswordNotice.outcome === "sent"
+                ? "✅ An email with this password has been sent to the user's inbox."
+                : tempPasswordNotice.outcome === "printed"
+                ? "💡 This server has no email settings (SMTP_HOST, SMTP_USER, SMTP_PASS), so the email was printed in the server output. Give the user this password yourself."
+                : "⚠️ The email could not be sent. Give the user this password yourself, by text or in person."}
             </p>
           </div>
         )}

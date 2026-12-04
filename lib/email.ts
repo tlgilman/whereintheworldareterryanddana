@@ -28,7 +28,48 @@ function getTransporter() {
     });
   }
 
-  return null; // Fallback to console logging
+  return null; // No SMTP settings: see deliver()
+}
+
+// success: the email went out. simulated: no SMTP settings on a development server, so the email was printed in
+// the server output instead.
+type EmailResult = { success: boolean; simulated?: boolean };
+
+// These emails carry a temporary password, so it never goes into the server log: on the live site the log is
+// kept in CloudWatch. A failed send is reported as a failure, and the admin page then shows the password to hand
+// over in person. Only a development server with no SMTP settings prints the password, for local testing.
+async function deliver(
+  message: { from: string; to: string; subject: string; html: string },
+  localPreview: string[],
+): Promise<EmailResult> {
+  const transporter = getTransporter();
+
+  if (transporter) {
+    try {
+      await transporter.sendMail(message);
+      return { success: true };
+    } catch (err) {
+      console.error(`Could not send "${message.subject}":`, err instanceof Error ? err.message : err);
+      return { success: false };
+    }
+  }
+
+  if (process.env.NODE_ENV !== "production") {
+    console.log(
+      [
+        "",
+        "=======================================================",
+        `[EMAIL NOT SENT, no SMTP settings] "${message.subject}" to ${message.to}`,
+        ...localPreview,
+        "=======================================================",
+        "",
+      ].join("\n"),
+    );
+    return { success: false, simulated: true };
+  }
+
+  console.error(`Could not send "${message.subject}": the SMTP settings are missing.`);
+  return { success: false };
 }
 
 export async function sendWelcomeEmail({
@@ -36,7 +77,7 @@ export async function sendWelcomeEmail({
   name,
   role,
   tempPassword,
-}: SendWelcomeEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
+}: SendWelcomeEmailParams): Promise<EmailResult> {
   const siteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const fromEmail = process.env.SMTP_FROM || "Terry & Dana <noreply@traveltracker.com>";
   const isAdmin = role === "admin";
@@ -108,38 +149,17 @@ export async function sendWelcomeEmail({
     </html>
   `;
 
-  const transporter = getTransporter();
-
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: fromEmail,
-        to: email,
-        subject: "Welcome to Terry & Dana's Travel Tracker!",
-        html: htmlContent,
-      });
-      return { success: true };
-    } catch (err) {
-      console.error("Error sending welcome email via SMTP:", err);
-      // Fallback to console log on error
-    }
-  }
-
-  // Simulated email log for development / missing SMTP credentials
-  console.log("\n=======================================================");
-  console.log(`[SIMULATED WELCOME EMAIL SENT TO ${email}]`);
-  console.log(`Role: ${role}`);
-  console.log(`Temporary Password: ${tempPassword}`);
-  console.log("=======================================================\n");
-
-  return { success: true, simulated: true };
+  return deliver(
+    { from: fromEmail, to: email, subject: "Welcome to Terry & Dana's Travel Tracker!", html: htmlContent },
+    [`Role: ${role}`, `Temporary Password: ${tempPassword}`],
+  );
 }
 
 export async function sendPasswordResetEmail({
   email,
   name,
   tempPassword,
-}: SendResetEmailParams): Promise<{ success: boolean; simulated?: boolean }> {
+}: SendResetEmailParams): Promise<EmailResult> {
   const siteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const fromEmail = process.env.SMTP_FROM || "Terry & Dana <noreply@traveltracker.com>";
 
@@ -175,26 +195,8 @@ export async function sendPasswordResetEmail({
     </html>
   `;
 
-  const transporter = getTransporter();
-
-  if (transporter) {
-    try {
-      await transporter.sendMail({
-        from: fromEmail,
-        to: email,
-        subject: "Password Reset - Terry & Dana's Travel Tracker",
-        html: htmlContent,
-      });
-      return { success: true };
-    } catch (err) {
-      console.error("Error sending reset email via SMTP:", err);
-    }
-  }
-
-  console.log("\n=======================================================");
-  console.log(`[SIMULATED RESET EMAIL SENT TO ${email}]`);
-  console.log(`New Temporary Password: ${tempPassword}`);
-  console.log("=======================================================\n");
-
-  return { success: true, simulated: true };
+  return deliver(
+    { from: fromEmail, to: email, subject: "Password Reset - Terry & Dana's Travel Tracker", html: htmlContent },
+    [`New Temporary Password: ${tempPassword}`],
+  );
 }
