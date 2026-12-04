@@ -3,6 +3,9 @@ import { JWT } from 'google-auth-library';
 import { TravelData } from '@/app/types/Travel-data';
 import { User } from '@/app/types/User';
 import { Photo } from '@/app/types/Photo';
+import { readVisitorRow, type VisitorData } from '@/lib/visitor-rules';
+
+export type { VisitorData };
 
 // Config variables
 const SPREADSHEET_ID = process.env.GOOGLE_SHEET_ID;
@@ -169,19 +172,6 @@ export const addTrip = async (trip: TravelData) => {
   });
 };
 
-export interface VisitorData {
-  ip: string;
-  userAgent: string;
-  device?: string;
-  path?: string;
-  referrer?: string;
-  city?: string;
-  state?: string;
-  country?: string;
-  isp?: string;
-  timestamp?: string;
-}
-
 const VISITOR_HEADERS = ['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent'];
 const USER_HEADERS = ['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt'];
 
@@ -228,18 +218,22 @@ export const trackVisit = async (data: VisitorData) => {
       await ensureSheetHeaders(sheet, VISITOR_HEADERS, 'state');
     }
 
-    await sheet.addRow({
-      timestamp: new Date().toISOString(),
-      ip: data.ip,
-      device: data.device || '',
-      city: data.city || '',
-      state: data.state || '',
-      country: data.country || '',
-      isp: data.isp || '',
-      path: data.path || '/',
-      referrer: data.referrer || '',
-      userAgent: data.userAgent || '',
-    });
+    // Written as plain text (raw), so a value that starts with "=" stays text instead of becoming a formula.
+    await sheet.addRow(
+      {
+        timestamp: new Date().toISOString(),
+        ip: data.ip,
+        device: data.device || '',
+        city: data.city || '',
+        state: data.state || '',
+        country: data.country || '',
+        isp: data.isp || '',
+        path: data.path || '/',
+        referrer: data.referrer || '',
+        userAgent: data.userAgent || '',
+      },
+      { raw: true },
+    );
   });
 };
 
@@ -252,18 +246,7 @@ export const getVisitors = async (): Promise<VisitorData[]> => {
     await ensureSheetHeaders(sheet, VISITOR_HEADERS, 'state');
 
     const rows = await sheet.getRows();
-    return rows.map(row => ({
-      timestamp: row.get('timestamp'),
-      ip: row.get('ip'),
-      device: row.get('device') || '',
-      city: row.get('city') || '',
-      state: row.get('state') || '',
-      country: row.get('country') || '',
-      isp: row.get('isp') || '',
-      path: row.get('path') || '/',
-      referrer: row.get('referrer') || '',
-      userAgent: row.get('userAgent') || '',
-    })).reverse();
+    return rows.map((row) => readVisitorRow((column) => row.get(column))).reverse();
   });
 };
 

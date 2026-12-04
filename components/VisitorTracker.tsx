@@ -1,41 +1,29 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 
+// Counts each page once per browser session, with the same storage key as the home page and the games pages, so
+// reloads and going back and forth aren't new visits. The server also skips bots, signed-in users and repeats.
 export default function VisitorTracker() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  // Use a ref to prevent double-firing in strict mode if necessary, 
-  // though useEffect dependency change is what we want.
-  const lastTrackedPath = useRef<string | null>(null);
 
   useEffect(() => {
-    const trackPage = async () => {
-      const fullPath = pathname + (searchParams?.toString() ? `?${searchParams.toString()}` : "");
-      
-      // Avoid duplicate tracking for the same path (handling Strict Mode double-mount)
-      if (lastTrackedPath.current === fullPath) return;
-      lastTrackedPath.current = fullPath;
-
-      try {
-        await fetch("/api/track-visitor", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            path: fullPath,
-            referrer: document.referrer,
-          }),
-        });
-      } catch (error) {
-        console.error("Failed to track visitor:", error);
-      }
-    };
-
-    trackPage();
-  }, [pathname, searchParams]);
+    // Browsers driven by automation tools say so.
+    if (!pathname || navigator.webdriver) return;
+    const key = `visitor_tracked_${pathname}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "true");
+    } catch {
+      // No session storage: count the page anyway.
+    }
+    fetch("/api/track-visitor", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: pathname, referrer: document.referrer }),
+    }).catch(() => {});
+  }, [pathname]);
 
   return null;
 }

@@ -125,7 +125,7 @@ Three sheets in the same spreadsheet:
 - **Debug page** — environment/config inspection
 
 ### Infrastructure
-- **Visitor tracking** — `POST /api/track-visitor` on every page load; deduped within session via `sessionStorage`; stores IP, UA, path, referrer, geo from Vercel edge geo headers
+- **Visitor tracking** — `POST /api/track-visitor` once per page per browser session (`sessionStorage`). The route skips bots, signed-in users, repeats within 30 minutes and servers on the local machine, writes at most 20 rows a minute per server instance, and stores the IP, user agent, path, referrer and CloudFront's viewer location as plain text (`lib/visitor-rules.ts`)
 - **Retry logic** — exponential backoff on both client (hook) and server (sheets lib) for transient Google API failures
 - **Fallback data** — `public/travel-data.json` used when `source: "local"` in the hook
 
@@ -141,8 +141,8 @@ Three sheets in the same spreadsheet:
 **2. Passwords stored in Google Sheets**
 User passwords (bcrypt-hashed) live in a column in a Google Sheet. This means anyone with Sheets access (the service account, anyone you share the sheet with) can see hashed passwords. For a personal/small app this may be acceptable, but it's a significant departure from normal credential storage practices.
 
-**3. `(request as any).geo` type cast — visitor geo may always be empty**
-In `app/api/track-visitor/route.ts:18`, geo data is accessed via `(request as any).geo`. This pattern is specific to Vercel's edge runtime. On AWS Amplify (which this app is deployed to), `request.geo` will be `undefined`, meaning city/country will always be blank in visitor logs.
+**3. ~~`(request as any).geo` type cast — visitor geo may always be empty~~ (fixed)**
+The route now reads CloudFront's viewer headers (`cloudfront-viewer-city` and the others), which Amplify passes through.
 
 ### Medium Priority
 

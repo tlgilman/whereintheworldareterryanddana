@@ -1,87 +1,82 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { trackVisit } from "@/lib/google-sheets";
 import { parseUserAgent } from "@/lib/user-agent-parser";
+import { cleanPath, cleanReferrer, cleanText, isBot, isLocalAddress, visitorIp } from "@/lib/visitor-rules";
 
-interface GeoLookupResult {
-  city?: string;
-  state?: string;
-  country?: string;
-  isp?: string;
-}
+// One row per person per page: this server instance remembers what it counted in the last 30 minutes, so a reload
+// or a second tab isn't a new visit. It also writes at most 20 rows a minute, so a flood of requests can't use up
+// the Google Sheets write quota the rest of the site depends on.
+const REPEAT_WINDOW_MS = 30 * 60 * 1000;
+const MAX_ROWS_PER_MINUTE = 20;
+const MAX_REMEMBERED = 5000;
+const lastCounted = new Map<string, number>();
+let recentWrites: number[] = [];
 
-async function lookupIpGeo(ip: string): Promise<GeoLookupResult> {
-  // Ignore local loopback IPs
-  if (!ip || ip === "unknown" || ip === "127.0.0.1" || ip === "::1") {
-    return {};
+const countedRecently = (key: string, now: number) => {
+  const last = lastCounted.get(key);
+  if (last !== undefined && now - last < REPEAT_WINDOW_MS) return true;
+  if (lastCounted.size >= MAX_REMEMBERED) {
+    for (const [k, t] of lastCounted) if (now - t >= REPEAT_WINDOW_MS) lastCounted.delete(k);
+    if (lastCounted.size >= MAX_REMEMBERED) lastCounted.clear();
   }
+  lastCounted.set(key, now);
+  return false;
+};
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1200); // 1.2s timeout so visitor tracking never slows down responses
+const tooManyWrites = (now: number) => {
+  recentWrites = recentWrites.filter((t) => now - t < 60_000);
+  if (recentWrites.length >= MAX_ROWS_PER_MINUTE) return true;
+  recentWrites.push(now);
+  return false;
+};
 
-    const res = await fetch(`http://ip-api.com/json/${ip}?fields=status,country,regionName,city,isp`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.status === "success") {
-        return {
-          city: data.city || undefined,
-          state: data.regionName || undefined,
-          country: data.country || undefined,
-          isp: data.isp || undefined,
-        };
-      }
-    }
-  } catch (e) {
-    console.warn("GeoIP lookup bypassed:", e);
-  }
-
-  return {};
-}
+const notCounted = (reason: string) => NextResponse.json({ success: true, counted: false, reason });
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => ({}));
+    const raw = await request.json().catch(() => null);
+    const body: { path?: unknown; referrer?: unknown } = raw && typeof raw === "object" ? raw : {};
 
-    // Extract REAL client IP (handling CloudFront / proxy header lists)
-    const rawIp = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown";
-    const ip = rawIp.split(",")[0].trim();
+    const userAgent = cleanText(request.headers.get("user-agent"), 400);
+    if (isBot(userAgent)) return notCounted("bot");
 
-    // Extract User-Agent & parse device info
-    const userAgent = request.headers.get("user-agent") || "unknown";
-    const parsedUa = parseUserAgent(userAgent);
+    const path = cleanPath(body.path);
+    if (!path) return notCounted("not a page");
 
-    // First check AWS CloudFront edge headers if available
-    let country = request.headers.get("cloudfront-viewer-country-name") || request.headers.get("cloudfront-viewer-country") || undefined;
-    let state = request.headers.get("cloudfront-viewer-country-region-name") || request.headers.get("cloudfront-viewer-country-region") || undefined;
-    let city = request.headers.get("cloudfront-viewer-city") || undefined;
-    let isp: string | undefined = undefined;
+    // The site's own signed-in users aren't visitors.
+    if (await getServerSession(authOptions)) return notCounted("signed in");
 
-    // Fallback to IP Geo lookup if CloudFront headers are incomplete
-    if (!state || !city) {
-      const geo = await lookupIpGeo(ip);
-      if (!city && geo.city) city = geo.city;
-      if (!state && geo.state) state = geo.state;
-      if (!country && geo.country) country = geo.country;
-      if (geo.isp) isp = geo.isp;
-    }
+    const ip = visitorIp(request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip"));
+    const now = Date.now();
+    if (countedRecently(`${ip}|${path}`, now)) return notCounted("repeat");
 
+    // A server on this computer shares the live sheet, so its page views stay out of the log.
+    const onThisComputer = ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname);
+    if (process.env.NODE_ENV !== "production" || onThisComputer || isLocalAddress(ip)) return notCounted("local");
+
+    if (tooManyWrites(now)) return notCounted("busy");
+
+    // CloudFront's viewer headers give the location for nearly every person, so no outside lookup is needed.
     await trackVisit({
       ip,
       userAgent,
-      device: parsedUa.summary,
-      path: body.path || "/",
-      referrer: body.referrer || undefined,
-      city: city || undefined,
-      state: state || undefined,
-      country: country || undefined,
-      isp: isp || undefined,
+      device: parseUserAgent(userAgent).summary,
+      path,
+      referrer: cleanReferrer(body.referrer),
+      city: cleanText(request.headers.get("cloudfront-viewer-city"), 80),
+      state: cleanText(
+        request.headers.get("cloudfront-viewer-country-region-name") || request.headers.get("cloudfront-viewer-country-region"),
+        80,
+      ),
+      country: cleanText(
+        request.headers.get("cloudfront-viewer-country-name") || request.headers.get("cloudfront-viewer-country"),
+        80,
+      ),
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, counted: true });
   } catch (error) {
     console.error("Error in track-visitor route:", error);
     return NextResponse.json({ success: false }, { status: 500 });
