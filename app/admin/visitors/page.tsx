@@ -78,10 +78,16 @@ export default function VisitorsDashboard() {
   const gamesVisitsCount = gamesVisits.length;
   const uniqueGamesIps = new Set(gamesVisits.map((v) => v.ip)).size;
 
-  // Top States / Locations
+  // Top states / regions. Visits with no location (the rows from before August 2026 have none) are counted apart,
+  // so they can't outnumber the real regions.
   const stateCounts: Record<string, number> = {};
+  let noLocationCount = 0;
   shown.forEach((v) => {
-    const loc = v.state ? `${v.state}${v.country ? `, ${v.country}` : ""}` : (v.country || "Unknown Location");
+    const loc = v.state ? `${v.state}${v.country ? `, ${v.country}` : ""}` : v.country;
+    if (!loc) {
+      noLocationCount++;
+      return;
+    }
     stateCounts[loc] = (stateCounts[loc] || 0) + 1;
   });
 
@@ -165,7 +171,7 @@ export default function VisitorsDashboard() {
                 {sortedLocations.length > 0 ? sortedLocations[0][0] : "None"}
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
-                {sortedLocations.length > 0 ? `${sortedLocations[0][1]} visits` : "No visits recorded"}
+                {sortedLocations.length > 0 ? `${sortedLocations[0][1]} visits` : "No locations recorded"}
               </p>
             </div>
           </div>
@@ -194,7 +200,11 @@ export default function VisitorsDashboard() {
               <h4 className="text-lg font-extrabold text-slate-900">
                 {sortedLocations.length} States / Regions
               </h4>
-              <p className="text-xs text-slate-500 mt-0.5">Across all visits</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {noLocationCount > 0
+                  ? `Leaves out ${noLocationCount} visit${noLocationCount !== 1 ? "s" : ""} with no location`
+                  : "Across all visits"}
+              </p>
             </div>
           </div>
         </div>
