@@ -12,10 +12,11 @@ function cleanGoogleCdnUrl(url: string): string {
 }
 
 export async function GET(request: NextRequest) {
-  // The server fetches Google Photos links it is given, so only signed-in people may use this: the same rule as uploading.
+  // The server fetches Google Photos links it is given, for the add-photo dialog. Only admins add photos, so only
+  // admins may use this.
   const session = await getServerSession(authOptions).catch(() => null);
-  if (!session?.user) {
-    return NextResponse.json({ error: "Please sign in to add photos." }, { status: 401 });
+  if (!session || session.user?.role !== "admin") {
+    return NextResponse.json({ error: "Only admins can add photos." }, { status: 401 });
   }
 
   try {

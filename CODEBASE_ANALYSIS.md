@@ -38,7 +38,7 @@ A full-stack travel tracking website for Terry and Dana. Visitors can see where 
 │   ├── api/            # API routes (travel-data, auth, users, visitors, track-visitor, debug)
 │   ├── auth/signin/    # Sign-in page
 │   ├── map/            # Interactive map page
-│   ├── pictures/       # Protected photo gallery
+│   ├── pictures/       # Photo gallery (public; admins add and delete)
 │   ├── profile/        # Protected user profile
 │   ├── types/          # Core TypeScript types (TravelData, User)
 │   ├── App.tsx         # Root app component (orchestrates data + layout)
@@ -76,7 +76,8 @@ User → /auth/signin → NextAuth credentials provider
   → JWT session with role (admin | user | guest)
   → every session check reads the account again, so a role change in the Users tab applies at once
     and an account that is no longer there is signed out
-  → middleware.ts enforces session on /pictures, /profile, /admin
+  → middleware.ts requires a session on /profile and /admin, and sends a session that must change
+    its password to /auth/change-password
 ```
 
 The Users tab is the only list of people who can sign in: there is no admin or guest password in the
@@ -95,10 +96,12 @@ Three sheets in the same spreadsheet:
 
 ### Route Protection
 
-`middleware.ts` protects three path prefixes via NextAuth session check:
-- `/pictures/*`
-- `/profile/*`
-- `/admin/*`
+`middleware.ts` runs on every page (not on `/api`, static files or `/uploads`):
+- `/admin/*` and `/profile/*` need a signed-in session. The admin pages get their data from API routes that
+  also check for the admin role.
+- A session that must change its password is sent to `/auth/change-password` from any page.
+- Every other page is public, the picture book (`/pictures`) included. It has been public on purpose since
+  July 2026; only admins can add or delete photos and albums.
 
 ### Trip Categorization Logic (`app/types/Travel-data.ts`)
 
@@ -120,9 +123,9 @@ Three sheets in the same spreadsheet:
 - **Interactive world map** — D3/TopoJSON map with zoom/pan, trip locations plotted
 - **Weather indicator** — weather display per location
 - **Skeleton loading screens** — prevents layout shift during data fetch
+- **Photo gallery** (`/pictures`) — photos and Google Photos albums per destination
 
 ### Protected (authenticated users)
-- **Photo gallery** (`/pictures`) — requires login
 - **Profile page** (`/profile`) — requires login
 
 ### Admin only
