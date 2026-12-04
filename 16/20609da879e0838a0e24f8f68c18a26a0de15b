@@ -1,0 +1,26 @@
+CODEBASE_ANALYSIS.md
+  s_6987bea4f30415::t_a9f5458ab6f97b 41
+  s_6987bea4f30415::t_b1d9bf01617e3c 99-104
+  s_6987bea4f30415::t_0ce6eb11cfcdef 126
+  s_6987bea4f30415::t_d63bcd7836ab2c 79-80
+app/api/photos/resolve-link/route.ts
+  s_6987bea4f30415::t_2e4d6910240842 15-16,18-19
+app/api/photos/resolve-album/route.ts
+  s_6987bea4f30415::t_cf1a6e6abcd6f4 7-8,10-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1620609da879e0838a0e24f8f68c18a26a0de15b",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "unknown"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
