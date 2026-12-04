@@ -1,0 +1,29 @@
+lib/email.ts
+  s_6987bea4f30415::t_e3dacb9834e3e4 80
+  s_6987bea4f30415::t_f40cad8ef29d12 162
+  s_6987bea4f30415::t_5d31d83427b2d8 152-155
+  s_6987bea4f30415::t_ff404ecc59308a 31-72
+  s_6987bea4f30415::t_363b98455d0d14 198-201
+app/admin/users/page.tsx
+  s_6987bea4f30415::t_2cf5a805facc02 308-312
+  s_6987bea4f30415::t_95dc6153651946 165,168-173,180
+  s_6987bea4f30415::t_24eb210a207380 115,118-123,130
+  s_6987bea4f30415::t_91a5279d88fbf3 55
+  s_6987bea4f30415::t_f1bc8948a9ed16 23-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0ef9550688c4a64f6203ee4def7f28a07965ea49",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
