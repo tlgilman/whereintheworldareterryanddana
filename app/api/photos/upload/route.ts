@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { addPhoto } from "@/lib/google-sheets";
-import { writeFile, mkdir } from "fs/promises";
-import path from "path";
+import { isGooglePhotosShareLink } from "@/lib/google-photos-album";
+
+// Adds one photo by its link. Photos are links only: an uploaded file would have to be stored as text in a sheet
+// cell, and a cell holds at most 50,000 characters, far less than a photo.
 
 function cleanGoogleCdnUrl(url: string): string {
   if (url.includes("googleusercontent.com") || url.includes("ggpht.com")) {
@@ -13,15 +15,14 @@ function cleanGoogleCdnUrl(url: string): string {
   return url;
 }
 
+/** A Google Photos sharing link becomes the photo's own image address; any other link is kept as it is. */
 async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
   let cleanUrl = inputUrl.trim().replace(/[?&]authuser=\d+/g, "");
   cleanUrl = cleanGoogleCdnUrl(cleanUrl);
 
-  if (
-    cleanUrl.includes("photos.app.goo.gl") ||
-    cleanUrl.includes("photos.google.com/share") ||
-    cleanUrl.includes("goo.gl/photos")
-  ) {
+  // Only a real Google Photos sharing link is fetched, judged by its actual address. A link that merely mentions
+  // one (http://10.0.0.1/?photos.app.goo.gl) would otherwise make the server fetch an address of the sender's choosing.
+  if (isGooglePhotosShareLink(cleanUrl)) {
     try {
       const response = await fetch(cleanUrl, {
         redirect: "follow",
@@ -49,87 +50,48 @@ async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
   return cleanUrl;
 }
 
+/** Photos are shown as images and linked to, so only an ordinary https address is kept (no data: or javascript:). */
+function isHttpsLink(link: string): boolean {
+  try {
+    return new URL(link).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
 export async function POST(request: NextRequest) {
   try {
+    // Only admins add photos.
     const session = await getServerSession(authOptions);
-    if (!session || !session.user) {
+    if (!session || session.user?.role !== "admin") {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const contentType = request.headers.get("content-type") || "";
+    if (!(request.headers.get("content-type") || "").includes("application/json")) {
+      return NextResponse.json({ error: "Send the photo as a link." }, { status: 400 });
+    }
 
-    let location = "";
-    let country = "";
-    let caption = "";
-    let url = "";
-    let source: "file_upload" | "google_photos" | "external_url" = "file_upload";
+    const body = await request.json().catch(() => null);
+    const location = text(body?.location);
+    const country = text(body?.country);
+    const caption = text(body?.caption);
+    const rawUrl = text(body?.url);
+    const source = body?.source === "external_url" ? "external_url" : "google_photos";
 
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await request.formData();
-      const file = formData.get("file") as File | null;
-      location = (formData.get("location") as string) || "";
-      country = (formData.get("country") as string) || "";
-      caption = (formData.get("caption") as string) || "";
-      const urlInput = (formData.get("url") as string) || "";
-      const sourceInput = (formData.get("source") as string) || "";
-
-      if (urlInput) {
-        url = await resolveGooglePhotosUrl(urlInput);
-        source = (sourceInput as "file_upload" | "google_photos" | "external_url") || "google_photos";
-      } else if (file) {
-        const bytes = await file.arrayBuffer();
-        const buffer = Buffer.from(bytes);
-
-        // Try local disk write, fallback to Data URI for serverless hosts (AWS Amplify / Vercel)
-        try {
-          const uploadDir = path.join(process.cwd(), "public", "uploads");
-          await mkdir(uploadDir, { recursive: true });
-
-          const ext = path.extname(file.name) || ".jpg";
-          const filename = `photo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}${ext}`;
-          const filePath = path.join(uploadDir, filename);
-
-          await writeFile(filePath, buffer);
-          url = `/uploads/${filename}`;
-        } catch (fsError) {
-          console.warn("Serverless read-only filesystem detected, converting uploaded file to Data URI:", fsError);
-          const mimeType = file.type || "image/jpeg";
-          url = `data:${mimeType};base64,${buffer.toString("base64")}`;
-        }
-
-        source = "file_upload";
-      } else {
-        return NextResponse.json(
-          { error: "Either an image file or photo URL is required" },
-          { status: 400 }
-        );
-      }
-    } else if (contentType.includes("application/json")) {
-      const body = await request.json();
-      location = body.location || "";
-      country = body.country || "";
-      caption = body.caption || "";
-      const rawUrl = body.url || "";
-      source = body.source || "google_photos";
-
-      if (!rawUrl) {
-        return NextResponse.json(
-          { error: "Photo URL is required" },
-          { status: 400 }
-        );
-      }
-
-      url = await resolveGooglePhotosUrl(rawUrl);
-    } else {
-      return NextResponse.json(
-        { error: "Unsupported Content-Type" },
-        { status: 400 }
-      );
+    if (!rawUrl) {
+      return NextResponse.json({ error: "Photo URL is required" }, { status: 400 });
     }
 
     if (!location) {
+      return NextResponse.json({ error: "Location is required" }, { status: 400 });
+    }
+
+    const url = await resolveGooglePhotosUrl(rawUrl);
+    if (!isHttpsLink(url)) {
       return NextResponse.json(
-        { error: "Location is required" },
+        { error: "Use a Google Photos link or an image link that starts with https://." },
         { status: 400 }
       );
     }

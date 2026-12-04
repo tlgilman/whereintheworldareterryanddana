@@ -3,16 +3,8 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/google-sheets";
 import { sendWelcomeEmail } from "@/lib/email";
+import { generateTempPassword } from "@/lib/temp-password";
 import * as bcrypt from "bcryptjs";
-
-function generateTempPassword(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$";
-  let pass = "Travel-";
-  for (let i = 0; i < 6; i++) {
-    pass += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return pass;
-}
 
 export async function GET() {
   const session = await getServerSession(authOptions);
@@ -93,33 +85,31 @@ export async function POST(req: Request) {
 
 export async function PUT(req: Request) {
   const session = await getServerSession(authOptions);
-  
-  if (!session) {
+  const ownEmail = session?.user?.email;
+
+  if (!session || !ownEmail) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   try {
     const body = await req.json();
-    const { password, name, email, mustChangePassword } = body;
+    const { password, name, email } = body;
 
-    let targetEmail = session.user?.email;
-    
-    // If admin and target email provided, use that
-    if (session.user?.role === 'admin' && email) {
-      targetEmail = email;
-    }
-
-    if (!targetEmail) {
-      return NextResponse.json({ error: 'User email not found' }, { status: 400 });
-    }
+    // People change their own account; an admin may name someone else's by email.
+    const targetEmail: string = session.user?.role === 'admin' && typeof email === 'string' && email ? email : ownEmail;
+    const isOwnAccount = targetEmail.toLowerCase() === ownEmail.toLowerCase();
 
     const updates: Record<string, string | boolean> = {};
-    if (name) updates.name = name;
-    if (password) {
+    if (typeof name === 'string' && name.trim()) updates.name = name.trim();
+    if (password !== undefined && password !== '') {
+      if (typeof password !== 'string' || password.length < 6) {
+        return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
+      }
       updates.password = await bcrypt.hash(password, 10);
-    }
-    if (mustChangePassword !== undefined) {
-      updates.mustChangePassword = mustChangePassword;
+      // Saving a new password is the only thing that clears "must change password", and the request can't set
+      // the flag itself. Someone who sets their own password is done; a password an admin sets for someone else
+      // still has to be replaced at that person's next sign-in.
+      updates.mustChangePassword = !isOwnAccount;
     }
 
     const updatedUser = await updateUser(targetEmail, updates);

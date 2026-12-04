@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, Upload, Link as LinkIcon, Image as ImageIcon, FolderPlus, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
+import { X, Link as LinkIcon, Image as ImageIcon, FolderPlus, CheckCircle, AlertCircle, Loader2 } from "lucide-react";
 import { TravelData } from "@/app/types/Travel-data";
 import { Photo } from "@/app/types/Photo";
 
@@ -14,47 +14,8 @@ interface PhotoUploadModalProps {
   onPhotoUploaded?: (newPhoto: Photo) => void;
 }
 
-function compressImage(file: File, maxWidth = 1600, maxHeight = 1600, quality = 0.82): Promise<string> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        let width = img.width;
-        let height = img.height;
-
-        if (width > maxWidth || height > maxHeight) {
-          if (width > height) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          } else {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
-        }
-
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(event.target?.result as string);
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL("image/jpeg", quality);
-        resolve(dataUrl);
-      };
-      img.onerror = () => resolve(event.target?.result as string);
-      img.src = event.target?.result as string;
-    };
-    reader.onerror = () => resolve("");
-    reader.readAsDataURL(file);
-  });
-}
-
+// Photos are added as Google Photos links or shared albums. There is no file upload: a file would have to be stored
+// as text in a sheet cell, and a cell holds at most 50,000 characters, far less than a photo.
 export default function PhotoUploadModal({
   isOpen,
   onClose,
@@ -63,11 +24,8 @@ export default function PhotoUploadModal({
   defaultCountry = "",
   onPhotoUploaded,
 }: PhotoUploadModalProps) {
-  const [activeTab, setActiveTab] = useState<"file" | "url" | "album">("file");
+  const [activeTab, setActiveTab] = useState<"url" | "album">("album");
   
-  // Single file state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [filePreview, setFilePreview] = useState<string | null>(null);
   
   // Single URL state
   const [urlInput, setUrlInput] = useState("");
@@ -89,7 +47,6 @@ export default function PhotoUploadModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -106,47 +63,6 @@ export default function PhotoUploadModal({
     if (match && match.country) {
       setCountry(match.country);
     }
-  };
-
-  const processSelectedFile = async (file: File) => {
-    setSelectedFile(file);
-    setError(null);
-
-    try {
-      const compressedDataUrl = await compressImage(file);
-      setFilePreview(compressedDataUrl || URL.createObjectURL(file));
-    } catch {
-      setFilePreview(URL.createObjectURL(file));
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      processSelectedFile(e.target.files[0]);
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      if (file.type.startsWith("image/")) {
-        processSelectedFile(file);
-      } else {
-        setError("Please drop a valid image file (JPEG, PNG, WEBP).");
-      }
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setIsDragging(false);
   };
 
   const handleUrlChange = async (val: string) => {
@@ -247,53 +163,6 @@ export default function PhotoUploadModal({
         }
 
         setSuccess(true);
-      } else if (activeTab === "file") {
-        if (!selectedFile && !filePreview) {
-          setError("Please select an image file to upload.");
-          setIsSubmitting(false);
-          return;
-        }
-
-        let response: Response;
-        if (filePreview && filePreview.startsWith("data:image/")) {
-          response = await fetch("/api/photos/upload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              url: filePreview,
-              location: location.trim(),
-              country: country.trim(),
-              caption: caption.trim(),
-              source: "file_upload",
-            }),
-          });
-        } else if (selectedFile) {
-          const formData = new FormData();
-          formData.append("file", selectedFile);
-          formData.append("location", location.trim());
-          formData.append("country", country.trim());
-          formData.append("caption", caption.trim());
-          formData.append("source", "file_upload");
-
-          response = await fetch("/api/photos/upload", {
-            method: "POST",
-            body: formData,
-          });
-        } else {
-          throw new Error("No file selected.");
-        }
-
-        if (!response.ok) {
-          const errData = await response.json().catch(() => ({}));
-          throw new Error(errData.error || "Failed to upload photo");
-        }
-
-        const newPhoto: Photo = await response.json();
-        setSuccess(true);
-
-        if (onPhotoUploaded) {
-          onPhotoUploaded(newPhoto);
-        }
       } else {
         if (!urlInput.trim()) {
           setError("Please enter a Google Photos or image web URL.");
@@ -327,8 +196,6 @@ export default function PhotoUploadModal({
       }
 
       setTimeout(() => {
-        setSelectedFile(null);
-        setFilePreview(null);
         setUrlInput("");
         setUrlPreview(null);
         setAlbumUrlInput("");
@@ -402,19 +269,6 @@ export default function PhotoUploadModal({
 
             <button
               type="button"
-              onClick={() => setActiveTab("file")}
-              className={`flex-1 flex items-center justify-center space-x-1.5 py-2 rounded-md transition-all ${
-                activeTab === "file"
-                  ? "bg-white text-blue-600 shadow-sm font-bold"
-                  : "text-gray-600 hover:text-gray-900"
-              }`}
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Upload File</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setActiveTab("url")}
               className={`flex-1 flex items-center justify-center space-x-1.5 py-2 rounded-md transition-all ${
                 activeTab === "url"
@@ -478,54 +332,7 @@ export default function PhotoUploadModal({
             </div>
           )}
 
-          {/* Tab 2: File Upload */}
-          {activeTab === "file" && (
-            <div className="space-y-3">
-              <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
-                Choose Image File or Drag from Phone Link
-              </label>
-              <div
-                onDrop={handleDrop}
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                className={`relative border-2 border-dashed rounded-xl p-6 flex flex-col items-center justify-center transition-all cursor-pointer ${
-                  isDragging
-                    ? "border-blue-600 bg-blue-50/80 scale-[1.01]"
-                    : "border-gray-300 hover:border-blue-500 bg-gray-50/50"
-                }`}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                />
-                {filePreview ? (
-                  <div className="relative w-full max-h-48 rounded-lg overflow-hidden flex items-center justify-center bg-gray-900">
-                    <img
-                      src={filePreview}
-                      alt="Preview"
-                      className="max-h-48 object-contain"
-                    />
-                  </div>
-                ) : (
-                  <div className="text-center space-y-2">
-                    <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-                      <Upload className="w-6 h-6" />
-                    </div>
-                    <p className="text-sm font-medium text-gray-700">
-                      Click, drag file, or drop from Phone Link
-                    </p>
-                    <p className="text-xs text-gray-400">
-                      PNG, JPG, WEBP or phone camera photos
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Tab 3: Single Google Photo Link */}
+          {/* Tab 2: Single Google Photo Link */}
           {activeTab === "url" && (
             <div className="space-y-3">
               <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider">
@@ -551,7 +358,7 @@ export default function PhotoUploadModal({
                       className="max-h-44 object-contain"
                       referrerPolicy="no-referrer"
                       onError={() => {
-                        setError("Could not load image from this link. Try copying the link via the Share button or uploading the photo file directly.");
+                        setError("Could not load image from this link. Try copying the link with the Share button in Google Photos.");
                       }}
                     />
                   </div>
@@ -613,7 +420,7 @@ export default function PhotoUploadModal({
             </div>
           </div>
 
-          {/* Caption (for single photo or file) */}
+          {/* Caption (for a single photo) */}
           {activeTab !== "album" && (
             <div>
               <label className="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1">

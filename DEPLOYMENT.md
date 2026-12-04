@@ -23,9 +23,10 @@ You must configure the following environment variables in your deployment platfo
 | Variable Name | Description | Default |
 | :--- | :--- | :--- |
 | `GOOGLE_SHEET_TAB_ID` | The ID of the specific tab in the sheet. | `0` (the first tab) |
-| `ADMIN_EMAIL` | Email for admin access. | `terry.and.dana@example.com` |
-| `ADMIN_PASSWORD` | Password for admin access. | `admin-password-here` |
-| `GUEST_PASSWORD` | Password for guest access. | `guest-password-here` |
+
+People sign in only with the accounts in the sheet's Users tab, which admins manage at `/admin/users`. The site no
+longer reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GUEST_PASSWORD`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`: delete
+them from Amplify if an older setup still has them.
 
 ## AWS Amplify Specific Instructions
 

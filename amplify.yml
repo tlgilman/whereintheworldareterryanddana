@@ -10,7 +10,9 @@ frontend:
         - npm ci
     build:
       commands:
-        - env | grep -e GOOGLE_ -e NEXTAUTH_ -e ADMIN_ -e GUEST_ -e SMTP_ >> .env.production
+        # Hand the server only the settings it reads. Sign-in goes through the Users tab alone, so ADMIN_ and GUEST_
+        # settings are not copied, even while they are still set in Amplify.
+        - env | grep -e GOOGLE_ -e NEXTAUTH_ -e SMTP_ >> .env.production
         - npm run build
   artifacts:
     baseDirectory: .next

@@ -1,34 +1,25 @@
-import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { NextAuthOptions } from "next-auth";
 
-import { getUserByEmail } from "@/lib/google-sheets";
+import { getUserByEmail, invalidateUsersCache } from "@/lib/google-sheets";
 import * as bcrypt from "bcryptjs";
 
-const providers: NextAuthOptions['providers'] = [
-  CredentialsProvider({
-    name: "Password",
-    credentials: {
-      email: { label: "Email", type: "email" },
-      password: { label: "Password", type: "password" },
-    },
-    async authorize(credentials) {
-      if (!credentials?.email || !credentials?.password) return null;
+// The Users tab of the sheet is the only list of people who can sign in. There is no built-in admin or guest
+// password and no Google sign-in: every session belongs to a row there, and ends when that row is gone.
+export const authOptions: NextAuthOptions = {
+  providers: [
+    CredentialsProvider({
+      name: "Password",
+      credentials: {
+        email: { label: "Email", type: "email" },
+        password: { label: "Password", type: "password" },
+      },
+      async authorize(credentials) {
+        if (!credentials?.email || !credentials?.password) return null;
 
-      // 1. Check for hardcoded admin/guest first (migration path)
-      if (credentials.email === process.env.ADMIN_EMAIL && credentials.password === process.env.ADMIN_PASSWORD) {
-        return { id: "admin", name: "Admin", email: credentials.email, role: "admin", mustChangePassword: false };
-      }
-      if (credentials.email === "guest@example.com" && credentials.password === process.env.GUEST_PASSWORD) {
-        return { id: "guest", name: "Guest", email: "guest@example.com", role: "guest", mustChangePassword: false };
-      }
-
-      // 2. Check Google Sheets
-      try {
-        const user = await getUserByEmail(credentials.email);
-        if (user && user.password) {
-          const isValid = await bcrypt.compare(credentials.password, user.password);
-          if (isValid) {
+        try {
+          const user = await getUserByEmail(credentials.email);
+          if (user && user.password && (await bcrypt.compare(credentials.password, user.password))) {
             return {
               id: user.id,
               name: user.name,
@@ -37,59 +28,43 @@ const providers: NextAuthOptions['providers'] = [
               mustChangePassword: user.mustChangePassword ?? false,
             };
           }
+        } catch (error) {
+          console.error("Auth error:", error);
         }
-      } catch (error) {
-        console.error("Auth error:", error);
-      }
 
-      return null;
-    },
-  }),
-];
-
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-  providers.push(
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    })
-  );
-}
-
-export const authOptions: NextAuthOptions = {
-  providers,
+        return null;
+      },
+    }),
+  ],
   callbacks: {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    async jwt({ token, user, trigger, session }: any) {
+    async jwt({ token, user, trigger }: any) {
       if (user) {
         token.role = user.role;
         token.mustChangePassword = user.mustChangePassword;
       }
 
-      // Live re-check mustChangePassword from Google Sheets so Admin force resets apply immediately
-      if (token?.email && token.email !== process.env.ADMIN_EMAIL && token.email !== "guest@example.com") {
-        try {
-          const dbUser = await getUserByEmail(token.email);
-          if (dbUser) {
-            token.mustChangePassword = dbUser.mustChangePassword ?? false;
-            token.role = dbUser.role || token.role;
-          }
-        } catch (e) {
-          // keep token state if sheets call fails
-        }
+      // Every check reads the account again, so a new role, a forced password reset or a removed account takes
+      // effect at once. Someone who must change their password, or a page that has just changed the account, gets
+      // the sheet itself rather than this server's 15-second copy. Nothing the browser sends can change these values.
+      if (token.mustChangePassword || trigger === "update") invalidateUsersCache();
+
+      let account;
+      try {
+        account = token.email ? await getUserByEmail(token.email) : null;
+      } catch (error) {
+        // The sheet can't be read just now: keep the session as it is rather than signing everyone out.
+        console.error("Could not re-check the signed-in account:", error);
+        return token;
       }
 
-      // Support dynamic update of session via updateSession()
-      if (trigger === "update" && session) {
-        if (session.mustChangePassword !== undefined) {
-          token.mustChangePassword = session.mustChangePassword;
-        }
-      }
+      // No such account: it was removed, or the session comes from a sign-in the site no longer has (the old
+      // built-in admin and guest passwords). Throwing ends the session: NextAuth treats it as signed out and
+      // clears the cookie.
+      if (!account) throw new Error("The signed-in account is not in the Users tab");
 
-      // If logging in with Google, check if email matches admin email
-      if (user?.email === process.env.ADMIN_EMAIL) {
-        token.role = "admin";
-      }
+      token.role = account.role;
+      token.mustChangePassword = account.mustChangePassword ?? false;
       return token;
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

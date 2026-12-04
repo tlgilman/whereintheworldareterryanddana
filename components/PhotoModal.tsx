@@ -22,8 +22,9 @@ export default function PhotoModal({
   locationName,
   onPhotoDeleted,
 }: PhotoModalProps) {
-  const { status } = useSession();
-  const isAuthenticated = status === "authenticated";
+  const { data: session } = useSession();
+  // Only admins can delete photos.
+  const isAdmin = session?.user?.role === "admin";
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -134,7 +135,7 @@ export default function PhotoModal({
             <span className="text-xs font-semibold px-3 py-1 bg-gray-800 text-gray-300 rounded-full">
               {currentIndex + 1} of {photos.length}
             </span>
-            {isAuthenticated && (
+            {isAdmin && (
               <button
                 onClick={handleDelete}
                 disabled={isDeleting}

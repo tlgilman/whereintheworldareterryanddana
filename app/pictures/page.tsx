@@ -20,8 +20,9 @@ import PhotoModal from "@/components/PhotoModal";
 import PhotoUploadModal from "@/components/PhotoUploadModal";
 
 export default function PictureBookPage() {
-  const { status } = useSession();
-  const isAuthenticated = status === "authenticated";
+  const { data: session } = useSession();
+  // Adding photos is for admins; everyone can look.
+  const isAdmin = session?.user?.role === "admin";
   const { travelData } = useTravelData({ source: "api" });
 
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -129,13 +130,13 @@ export default function PictureBookPage() {
               <span>{uniqueCountries.length} Countries</span>
             </div>
 
-            {isAuthenticated && (
+            {isAdmin && (
               <button
                 onClick={() => setIsUploadModalOpen(true)}
                 className="flex items-center space-x-2 px-5 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white rounded-xl shadow-lg hover:shadow-xl transition-all font-semibold"
               >
                 <Plus className="w-5 h-5" />
-                <span>Upload New Photo</span>
+                <span>Add Photos</span>
               </button>
             )}
           </div>
@@ -225,17 +226,17 @@ export default function PictureBookPage() {
             <h3 className="text-xl font-bold text-gray-900">No Photos Found</h3>
             <p className="text-sm text-gray-500">
               {photos.length === 0
-                ? "No photos have been uploaded to the picture book yet."
+                ? "No photos have been added to the picture book yet."
                 : "No photos match your current search filters."}
             </p>
 
-            {isAuthenticated && (
+            {isAdmin && (
               <button
                 onClick={() => setIsUploadModalOpen(true)}
                 className="inline-flex items-center space-x-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-semibold shadow-sm transition-all"
               >
                 <Plus className="w-4 h-4" />
-                <span>Upload First Photo</span>
+                <span>Add the First Photos</span>
               </button>
             )}
           </div>

@@ -3,16 +3,8 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { getUserByEmail, updateUser } from "@/lib/google-sheets";
 import { sendWelcomeEmail, sendPasswordResetEmail } from "@/lib/email";
+import { generateTempPassword } from "@/lib/temp-password";
 import * as bcrypt from "bcryptjs";
-
-function generateTempPassword(): string {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$";
-  let pass = "Travel-";
-  for (let i = 0; i < 6; i++) {
-    pass += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return pass;
-}
 
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);

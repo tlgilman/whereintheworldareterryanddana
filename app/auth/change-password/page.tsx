@@ -32,10 +32,7 @@ export default function ChangePasswordPage() {
       const res = await fetch("/api/users", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          password: password,
-          mustChangePassword: false,
-        }),
+        body: JSON.stringify({ password }),
       });
 
       if (!res.ok) {
@@ -49,8 +46,8 @@ export default function ChangePasswordPage() {
         throw new Error(errorMsg);
       }
 
-      // Update session to reflect mustChangePassword = false
-      await updateSession({ mustChangePassword: false });
+      // Refresh the session. The server reads the account again, and saving the new password cleared the flag.
+      await updateSession();
 
       setStatus({ type: "success", message: "Password updated successfully! Redirecting..." });
 

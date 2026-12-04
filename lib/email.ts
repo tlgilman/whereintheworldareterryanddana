@@ -50,7 +50,7 @@ export async function sendWelcomeEmail({
       </p>
 
       <ul style="color: #166534; font-size: 14px; padding-left: 20px; line-height: 1.6;">
-        <li><strong>📷 Adding Destination Photos:</strong> Click <em>"Add Photo"</em> on any location card, timeline item, or at <a href="${siteUrl}/pictures" style="color: #047857;">${siteUrl}/pictures</a>. You can upload image files directly or paste Google Photos links!</li>
+        <li><strong>📷 Adding Destination Photos:</strong> Click <em>"Add Photos"</em> at <a href="${siteUrl}/pictures" style="color: #047857;">${siteUrl}/pictures</a>, then paste a Google Photos shared album link or a single photo link.</li>
         <li><strong>🗑️ Deleting Photos:</strong> Click on any photo to open the Lightbox view, then click the red trash icon in the top header.</li>
         <li><strong>👥 Managing Users:</strong> Visit <a href="${siteUrl}/admin/users" style="color: #047857;">${siteUrl}/admin/users</a> to create new accounts, resend welcome emails, or force password resets.</li>
         <li><strong>🗺️ Managing Trips & Travel Data:</strong> Edit trip destinations, arrival/departure dates, and home base statuses directly in your Google Spreadsheet.</li>

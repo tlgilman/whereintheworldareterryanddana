@@ -74,8 +74,14 @@ User → /auth/signin → NextAuth credentials provider
   → lib/google-sheets.ts:getUserByEmail()
   → bcrypt.compare(password, hash)
   → JWT session with role (admin | user | guest)
+  → every session check reads the account again, so a role change in the Users tab applies at once
+    and an account that is no longer there is signed out
   → middleware.ts enforces session on /pictures, /profile, /admin
 ```
+
+The Users tab is the only list of people who can sign in: there is no admin or guest password in the
+settings and no Google login. A temporary password (12 random characters) has to be replaced at the next
+sign-in, and only saving a new password clears that.
 
 ### Google Sheets Schema
 
@@ -85,7 +91,7 @@ Three sheets in the same spreadsheet:
 |---|---|
 | (main, by ID) | location, country, travelTimeToHere, timeZone, arrivalDate, departureDate, daysAtPlace, residing, booked, vacationStart, vacationEnd, lat, lon |
 | Visitors | timestamp, ip, userAgent, path, referrer, city, country |
-| Users | id, name, email, password, role, createdAt, updatedAt |
+| Users | id, name, email, password, role, mustChangePassword, createdAt, updatedAt |
 
 ### Route Protection
 
@@ -119,7 +125,9 @@ Three sheets in the same spreadsheet:
 - **Photo gallery** (`/pictures`) — requires login
 - **Profile page** (`/profile`) — requires login
 
-### Admin only (`/admin`)
+### Admin only
+- **Adding and deleting photos and albums** (`/pictures`) — by Google Photos shared link or an https image
+  link; there is no file upload, because a photo stored in the sheet would pass the 50,000-character cell limit
 - **Visitor dashboard** — list of all site visitors with geo-data
 - **User management** — create, view, update users
 - **Debug page** — environment/config inspection

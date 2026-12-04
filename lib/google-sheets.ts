@@ -352,7 +352,8 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
     });
 
     row.set('updatedAt', timestamp);
-    await row.save();
+    // Raw, so a name someone types for themselves that starts with "=" stays text instead of becoming a formula.
+    await row.save({ raw: true });
 
     invalidateUsersCache();
 
