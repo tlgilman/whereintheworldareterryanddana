@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { getAdminSession, getSignedInSession } from "@/lib/session";
 import { getAlbums, addAlbum, deleteAlbum } from "@/lib/google-sheets";
 import { extractAlbumPhotos, isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
@@ -22,8 +21,7 @@ export async function GET(request: NextRequest) {
 
     // "createdBy" is the email address of whoever added an album. This list is public, so the address goes only
     // to people who are signed in. (Copies, not edits: these rows are shared with every other request.)
-    const session = await getServerSession(authOptions).catch(() => null);
-    if (!session?.user) {
+    if (!(await getSignedInSession())) {
       albums = albums.map((album) => ({ ...album, createdBy: "" }));
     }
 
@@ -38,8 +36,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // Only admins add albums.
-    const session = await getServerSession(authOptions);
-    if (!session || session.user?.role !== "admin") {
+    const session = await getAdminSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -92,8 +90,8 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     // Only admins delete albums.
-    const session = await getServerSession(authOptions);
-    if (!session || session.user?.role !== "admin") {
+    const session = await getAdminSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

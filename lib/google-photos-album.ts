@@ -30,6 +30,35 @@ export function isGooglePhotosShareLink(link: string): boolean {
   }
 }
 
+const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const MAX_REDIRECTS = 5;
+const FETCH_TIMEOUT_MS = 10_000;
+
+/**
+ * Fetches a Google Photos sharing link. Redirects are followed one at a time, and only while the next address is
+ * itself a Google Photos sharing link, so the server never fetches an address anywhere else. (A share link answers
+ * with one redirect, from photos.app.goo.gl to photos.google.com/share/.)
+ */
+export async function fetchGooglePhotosPage(link: string): Promise<Response> {
+  let url = link;
+  for (let redirects = 0; ; redirects++) {
+    if (!isGooglePhotosShareLink(url)) {
+      throw new Error(redirects === 0 ? "Invalid Google Photos link." : "The link redirected away from Google Photos.");
+    }
+    const response = await fetch(url, {
+      redirect: "manual",
+      headers: { "User-Agent": BROWSER_USER_AGENT },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status > 399 || !location) return response;
+    await response.body?.cancel().catch(() => {});
+    if (redirects === MAX_REDIRECTS) throw new Error("The link redirected too many times.");
+    url = new URL(location, url).toString();
+  }
+}
+
 export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlbumResult> {
   const cleanUrl = albumUrl.trim().replace(/[?&]authuser=\d+/g, "");
 
@@ -37,13 +66,7 @@ export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlb
     throw new Error("Invalid Google Photos album link.");
   }
 
-  const response = await fetch(cleanUrl, {
-    redirect: "follow",
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    },
-  });
+  const response = await fetchGooglePhotosPage(cleanUrl);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch Google Photos album (HTTP ${response.status})`);
@@ -104,4 +127,30 @@ export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlb
     photos: photosList,
     albumUrl: cleanUrl,
   };
+}
+
+const ALBUM_CACHE_MS = 10 * 60 * 1000;
+const FAILED_ALBUM_RETRY_MS = 2 * 60 * 1000;
+const albumCache = new Map<string, { expires: number; result: Promise<ExtractedAlbumResult> }>();
+
+/**
+ * extractAlbumPhotos for the public photo list, which every visitor's page asks for. Each album's pictures are kept
+ * for 10 minutes instead of being fetched from Google on every request, and requests that arrive while a fetch is
+ * running share it. After a failed fetch, the next try waits 2 minutes.
+ */
+export function getAlbumPhotosCached(albumUrl: string): Promise<ExtractedAlbumResult> {
+  const now = Date.now();
+  for (const [key, entry] of albumCache) {
+    if (entry.expires <= now) albumCache.delete(key);
+  }
+
+  const cached = albumCache.get(albumUrl);
+  if (cached) return cached.result;
+
+  const entry = { expires: now + ALBUM_CACHE_MS, result: extractAlbumPhotos(albumUrl) };
+  albumCache.set(albumUrl, entry);
+  entry.result.catch(() => {
+    entry.expires = Math.min(entry.expires, Date.now() + FAILED_ALBUM_RETRY_MS);
+  });
+  return entry.result;
 }

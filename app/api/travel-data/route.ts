@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { fetchTravelData } from '@/lib/google-sheets';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "../auth/[...nextauth]/options";
+import { getAdminSession } from "@/lib/session";
 
 export async function GET() {
   try {
@@ -17,8 +16,7 @@ export async function GET() {
     console.error('API Error:', error);
     // Anyone can call this, so a visitor only learns that it failed. The reason goes to an administrator
     // alone (the admin dashboard shows it); the full error, with its stack, stays in the server log.
-    const session = await getServerSession(authOptions).catch(() => null);
-    const details = session?.user?.role === 'admin'
+    const details = (await getAdminSession())
       ? (error instanceof Error ? error.message : String(error))
       : undefined;
     return NextResponse.json({ error: 'Failed to fetch travel data', details }, { status: 500 });
@@ -26,10 +24,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await getServerSession(authOptions);
-
   // Check if user is admin
-  if (!session || session.user?.role !== 'admin') {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

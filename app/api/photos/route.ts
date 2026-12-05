@@ -1,22 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { getPhotos, deletePhoto, getAlbums } from "@/lib/google-sheets";
 import { Photo } from "@/app/types/Photo";
-import { extractAlbumPhotos } from "@/lib/google-photos-album";
+import { getAlbumPhotosCached } from "@/lib/google-photos-album";
+import { getAdminSession, getSignedInSession } from "@/lib/session";
 
 // "uploadedBy" is the email address of whoever added a photo. This list is public (the home page reads it),
 // so the address goes only to people who are signed in. Everyone else gets the same list with it left empty.
 
 /** Is whoever is asking signed in? If that cannot be worked out, the answer is no. */
 async function isSignedIn(): Promise<boolean> {
-  try {
-    const session = await getServerSession(authOptions);
-    return Boolean(session?.user);
-  } catch (error) {
-    console.error("Could not read the session, so treating this visitor as signed out:", error);
-    return false;
-  }
+  return Boolean(await getSignedInSession());
 }
 
 /** The list as this visitor may see it. Makes copies: the rows it is given are shared with every other request. */
@@ -65,7 +58,8 @@ export async function GET(request: NextRequest) {
 
       const albumPhotosPromises = albums.map(async (album) => {
         try {
-          const result = await extractAlbumPhotos(album.albumUrl);
+          // Kept for 10 minutes, so visitors' page loads don't each fetch the album from Google again.
+          const result = await getAlbumPhotosCached(album.albumUrl);
           return result.photos.map((photoUrl, index) => ({
             id: `album_${album.id}_p${index}`,
             location: album.location,
@@ -105,8 +99,7 @@ export async function GET(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     // Only admins delete photos.
-    const session = await getServerSession(authOptions);
-    if (!session || session.user?.role !== "admin") {
+    if (!(await getAdminSession())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

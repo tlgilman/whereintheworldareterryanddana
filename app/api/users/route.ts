@@ -1,15 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { getAdminSession } from "@/lib/session";
 import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/google-sheets";
 import { sendWelcomeEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
 import * as bcrypt from "bcryptjs";
 
 export async function GET() {
-  const session = await getServerSession(authOptions);
-
-  if (!session || session.user?.role !== 'admin') {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -25,9 +24,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-
-  if (!session || session.user?.role !== 'admin') {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -91,16 +88,25 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // A temporary password can do one thing: replace itself. Until it has, this person may only save a new password
+  // for their own account, admin or not; every other route refuses them (lib/session.ts).
+  const mustChangePassword = Boolean(session.user?.mustChangePassword);
+
   try {
     const body = await req.json();
     const { password, name, email } = body;
 
+    if (mustChangePassword && (password === undefined || password === '')) {
+      return NextResponse.json({ error: 'Choose a new password first.' }, { status: 403 });
+    }
+
     // People change their own account; an admin may name someone else's by email.
-    const targetEmail: string = session.user?.role === 'admin' && typeof email === 'string' && email ? email : ownEmail;
+    const targetEmail: string =
+      !mustChangePassword && session.user?.role === 'admin' && typeof email === 'string' && email ? email : ownEmail;
     const isOwnAccount = targetEmail.toLowerCase() === ownEmail.toLowerCase();
 
     const updates: Record<string, string | boolean> = {};
-    if (typeof name === 'string' && name.trim()) updates.name = name.trim();
+    if (!mustChangePassword && typeof name === 'string' && name.trim()) updates.name = name.trim();
     if (password !== undefined && password !== '') {
       if (typeof password !== 'string' || password.length < 6) {
         return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });

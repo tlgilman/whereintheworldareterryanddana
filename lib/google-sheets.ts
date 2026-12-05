@@ -310,16 +310,20 @@ export const createUser = async (user: Omit<User, 'createdAt' | 'updatedAt'>): P
       updatedAt: timestamp,
     };
 
-    await sheet.addRow({
-      id: newUser.id,
-      name: newUser.name,
-      email: newUser.email,
-      password: newUser.password || '',
-      role: newUser.role,
-      mustChangePassword: newUser.mustChangePassword ? 'true' : 'false',
-      createdAt: newUser.createdAt,
-      updatedAt: newUser.updatedAt,
-    });
+    // Raw, so a value that starts with "=" stays text instead of becoming a formula.
+    await sheet.addRow(
+      {
+        id: newUser.id,
+        name: newUser.name,
+        email: newUser.email,
+        password: newUser.password || '',
+        role: newUser.role,
+        mustChangePassword: newUser.mustChangePassword ? 'true' : 'false',
+        createdAt: newUser.createdAt,
+        updatedAt: newUser.updatedAt,
+      },
+      { raw: true },
+    );
 
     invalidateUsersCache();
     return newUser;
@@ -432,16 +436,20 @@ export const addPhoto = async (photo: Omit<Photo, 'id' | 'uploadedAt'> & { id?: 
       uploadedAt: photo.uploadedAt || timestamp,
     };
 
-    await sheet.addRow({
-      id: newPhoto.id,
-      location: newPhoto.location,
-      country: newPhoto.country,
-      url: newPhoto.url,
-      source: newPhoto.source,
-      caption: newPhoto.caption || '',
-      uploadedBy: newPhoto.uploadedBy,
-      uploadedAt: newPhoto.uploadedAt,
-    });
+    // Raw, so a value that starts with "=" stays text instead of becoming a formula.
+    await sheet.addRow(
+      {
+        id: newPhoto.id,
+        location: newPhoto.location,
+        country: newPhoto.country,
+        url: newPhoto.url,
+        source: newPhoto.source,
+        caption: newPhoto.caption || '',
+        uploadedBy: newPhoto.uploadedBy,
+        uploadedAt: newPhoto.uploadedAt,
+      },
+      { raw: true },
+    );
 
     invalidatePhotosCache();
     return newPhoto;
@@ -537,17 +545,22 @@ export const addAlbum = async (album: Omit<AlbumData, 'id' | 'createdAt'>): Prom
       lastSyncedAt: timestamp,
     };
 
-    await sheet.addRow({
-      id: newAlbum.id,
-      location: newAlbum.location,
-      country: newAlbum.country,
-      albumUrl: newAlbum.albumUrl,
-      title: newAlbum.title,
-      photoCount: String(newAlbum.photoCount),
-      lastSyncedAt: newAlbum.lastSyncedAt || timestamp,
-      createdBy: newAlbum.createdBy || '',
-      createdAt: newAlbum.createdAt || timestamp,
-    });
+    // Raw, so a value that starts with "=" stays text instead of becoming a formula. That
+    // matters most for the title: it comes from the shared album's own page, not from anyone signed in here.
+    await sheet.addRow(
+      {
+        id: newAlbum.id,
+        location: newAlbum.location,
+        country: newAlbum.country,
+        albumUrl: newAlbum.albumUrl,
+        title: newAlbum.title,
+        photoCount: newAlbum.photoCount,
+        lastSyncedAt: newAlbum.lastSyncedAt || timestamp,
+        createdBy: newAlbum.createdBy || '',
+        createdAt: newAlbum.createdAt || timestamp,
+      },
+      { raw: true },
+    );
 
     invalidateAlbumsCache();
     return newAlbum;

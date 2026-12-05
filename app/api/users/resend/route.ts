@@ -1,15 +1,12 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { getAdminSession } from "@/lib/session";
 import { getUserByEmail, updateUser } from "@/lib/google-sheets";
 import { sendWelcomeEmail, sendPasswordResetEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
 import * as bcrypt from "bcryptjs";
 
 export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
-
-  if (!session || session.user?.role !== "admin") {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

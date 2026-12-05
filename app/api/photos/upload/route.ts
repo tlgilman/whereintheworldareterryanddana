@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { getAdminSession } from "@/lib/session";
 import { addPhoto } from "@/lib/google-sheets";
-import { isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { fetchGooglePhotosPage, isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
 // Adds one photo by its link. Photos are links only: an uploaded file would have to be stored as text in a sheet
 // cell, and a cell holds at most 50,000 characters, far less than a photo.
@@ -24,13 +23,8 @@ async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
   // one (http://10.0.0.1/?photos.app.goo.gl) would otherwise make the server fetch an address of the sender's choosing.
   if (isGooglePhotosShareLink(cleanUrl)) {
     try {
-      const response = await fetch(cleanUrl, {
-        redirect: "follow",
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        },
-      });
+      // Its redirects are followed only while they stay on Google Photos.
+      const response = await fetchGooglePhotosPage(cleanUrl);
 
       const html = await response.text();
 
@@ -64,8 +58,8 @@ const text = (value: unknown) => (typeof value === "string" ? value.trim() : "")
 export async function POST(request: NextRequest) {
   try {
     // Only admins add photos.
-    const session = await getServerSession(authOptions);
-    if (!session || session.user?.role !== "admin") {
+    const session = await getAdminSession();
+    if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

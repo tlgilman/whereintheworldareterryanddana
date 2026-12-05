@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
+import { getAdminSession } from "@/lib/session";
 import { extractAlbumPhotos } from "@/lib/google-photos-album";
 
 export async function GET(request: NextRequest) {
   // The server fetches the link it is given, for the add-photo dialog. Only admins add albums, so only admins may
   // use this.
-  const session = await getServerSession(authOptions).catch(() => null);
-  if (!session || session.user?.role !== "admin") {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: "Only admins can add photos." }, { status: 401 });
   }
 

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/app/api/auth/[...nextauth]/options";
-import { isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { getAdminSession } from "@/lib/session";
+import { fetchGooglePhotosPage, isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
 function cleanGoogleCdnUrl(url: string): string {
   if (url.includes("googleusercontent.com") || url.includes("ggpht.com")) {
@@ -14,8 +13,7 @@ function cleanGoogleCdnUrl(url: string): string {
 export async function GET(request: NextRequest) {
   // The server fetches Google Photos links it is given, for the add-photo dialog. Only admins add photos, so only
   // admins may use this.
-  const session = await getServerSession(authOptions).catch(() => null);
-  if (!session || session.user?.role !== "admin") {
+  if (!(await getAdminSession())) {
     return NextResponse.json({ error: "Only admins can add photos." }, { status: 401 });
   }
 
@@ -32,13 +30,8 @@ export async function GET(request: NextRequest) {
 
     // If it's a Google Photos app shortlink or share link
     if (isGooglePhotosShareLink(cleanUrl)) {
-      const response = await fetch(cleanUrl, {
-        redirect: "follow",
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        },
-      });
+      // Its redirects are followed only while they stay on Google Photos.
+      const response = await fetchGooglePhotosPage(cleanUrl);
 
       const html = await response.text();
 
