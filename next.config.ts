@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // - Strict-Transport-Security: browsers that have been here once use https only, for a year.
   // There is no Content-Security-Policy yet: one strict enough to matter needs trying against the games and the
   // home page's fonts first.
+  // On Amplify this rule reaches only what the Next server answers. The files Amplify serves straight from its
+  // storage (public/ and /_next/static) get the same four from customHttp.yml, so keep the two lists the same.
   async headers() {
     return [
       {

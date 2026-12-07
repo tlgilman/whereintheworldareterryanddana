@@ -1,0 +1,18 @@
+# Response headers that Amplify adds itself. next.config.ts sets the same four, but on Amplify that rule
+# reaches only what the Next server answers. The files Amplify serves straight from its own storage
+# (everything in public/, such as the games and the home page's script, fonts and pictures, plus
+# /_next/static) never pass through it, so they get these from here. Keep the two lists the same.
+#
+# Amplify reads this file when it deploys a build that includes it, and it overrides anything set under
+# Custom headers in the Amplify console.
+customHeaders:
+  - pattern: '**'
+    headers:
+      - key: 'X-Content-Type-Options'
+        value: 'nosniff'
+      - key: 'X-Frame-Options'
+        value: 'DENY'
+      - key: 'Referrer-Policy'
+        value: 'strict-origin-when-cross-origin'
+      - key: 'Strict-Transport-Security'
+        value: 'max-age=31536000'
