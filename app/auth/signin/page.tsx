@@ -6,14 +6,31 @@ import { useState } from "react";
 export default function SignIn() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // The page stays put when sign-in fails, so it can say why: a wrong email or password, or too many failed tries
+  // for that email (the server refuses it for a while; see lib/sign-in-limit.ts).
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await signIn("credentials", {
+    setError("");
+    setIsSubmitting(true);
+    const result = await signIn("credentials", {
       email,
       password,
       callbackUrl: "/admin",
+      redirect: false,
     });
+    if (result && !result.error && result.url) {
+      window.location.href = result.url;
+      return;
+    }
+    setIsSubmitting(false);
+    setError(
+      result?.error?.startsWith("Too many failed sign-ins")
+        ? result.error
+        : "That email and password don't match an account."
+    );
   };
 
   return (
@@ -60,12 +77,19 @@ export default function SignIn() {
             </div>
           </div>
 
+          {error && (
+            <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {error}
+            </p>
+          )}
+
           <div>
             <button
               type="submit"
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              disabled={isSubmitting}
+              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
             >
-              Sign in
+              {isSubmitting ? "Signing in..." : "Sign in"}
             </button>
           </div>
         </form>

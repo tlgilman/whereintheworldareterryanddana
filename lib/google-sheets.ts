@@ -152,21 +152,26 @@ export const addTrip = async (trip: TravelData) => {
     const doc = await getDoc();
     const sheet = doc.sheetsById[parseInt(SHEET_ID)];
 
-    await sheet.addRow({
-      location: trip.location,
-      country: trip.country,
-      travelTimeToHere: trip.travelTimeToHere,
-      timeZone: trip.timeZone,
-      arrivalDate: trip.arrivalDate,
-      departureDate: trip.departureDate,
-      daysAtPlace: trip.daysAtPlace,
-      residing: trip.residing,
-      booked: trip.booked,
-      vacationStart: trip.vacationStart ?? '',
-      vacationEnd: trip.vacationEnd ?? '',
-      lat: trip.coordinates?.lat ?? 0,
-      lon: trip.coordinates?.lon ?? 0,
-    });
+    // Raw, so a value that starts with "=" stays text instead of becoming a formula. Nothing calls this yet
+    // (POST /api/travel-data is a stub), but it should write like every other function here when something does.
+    await sheet.addRow(
+      {
+        location: trip.location,
+        country: trip.country,
+        travelTimeToHere: trip.travelTimeToHere,
+        timeZone: trip.timeZone,
+        arrivalDate: trip.arrivalDate,
+        departureDate: trip.departureDate,
+        daysAtPlace: trip.daysAtPlace,
+        residing: trip.residing,
+        booked: trip.booked,
+        vacationStart: trip.vacationStart ?? '',
+        vacationEnd: trip.vacationEnd ?? '',
+        lat: trip.coordinates?.lat ?? 0,
+        lon: trip.coordinates?.lon ?? 0,
+      },
+      { raw: true },
+    );
 
     invalidateTravelDataCache();
   });

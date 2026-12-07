@@ -5,7 +5,10 @@ import { getAdminSession } from "@/lib/session";
 import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/google-sheets";
 import { sendWelcomeEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import * as bcrypt from "bcryptjs";
+
+const TOO_SHORT = `A password must be at least ${MIN_PASSWORD_LENGTH} characters long.`;
 
 export async function GET() {
   if (!(await getAdminSession())) {
@@ -41,7 +44,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'User already exists' }, { status: 409 });
     }
 
-    const rawTempPassword = password && password.trim() ? password.trim() : generateTempPassword();
+    // An admin may type the first password instead of having one made. It is temporary either way, but until it is
+    // replaced it signs in like any other, so it has to be as long as one.
+    const customPassword = typeof password === 'string' ? password.trim() : '';
+    if (customPassword && customPassword.length < MIN_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: TOO_SHORT }, { status: 400 });
+    }
+    const rawTempPassword = customPassword || generateTempPassword();
     const hashedPassword = await bcrypt.hash(rawTempPassword, 10);
 
     const newUser = await createUser({
@@ -108,8 +117,8 @@ export async function PUT(req: Request) {
     const updates: Record<string, string | boolean> = {};
     if (!mustChangePassword && typeof name === 'string' && name.trim()) updates.name = name.trim();
     if (password !== undefined && password !== '') {
-      if (typeof password !== 'string' || password.length < 6) {
-        return NextResponse.json({ error: 'Password must be at least 6 characters long.' }, { status: 400 });
+      if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+        return NextResponse.json({ error: TOO_SHORT }, { status: 400 });
       }
       updates.password = await bcrypt.hash(password, 10);
       // Saving a new password is the only thing that clears "must change password", and the request can't set

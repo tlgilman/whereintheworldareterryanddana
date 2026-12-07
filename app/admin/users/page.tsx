@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { User } from "@/app/types/User";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import {
   Users as UsersIcon,
   UserPlus,
@@ -394,7 +395,7 @@ export default function AdminUsersPage() {
                   required={!formData.autoGenerate}
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  placeholder="Enter initial password"
+                  placeholder={`Initial password, at least ${MIN_PASSWORD_LENGTH} characters`}
                   className="w-full max-w-md px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500 text-sm text-gray-900"
                 />
               </div>

@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useState } from "react";
 import { Lock, CheckCircle, AlertCircle, ShieldAlert, ArrowRight } from "lucide-react";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 
 export default function ChangePasswordPage() {
   const { data: session, update: updateSession } = useSession();
@@ -16,8 +17,8 @@ export default function ChangePasswordPage() {
     e.preventDefault();
     setStatus(null);
 
-    if (!password || password.length < 6) {
-      setStatus({ type: "error", message: "Password must be at least 6 characters long." });
+    if (!password || password.length < MIN_PASSWORD_LENGTH) {
+      setStatus({ type: "error", message: `A password must be at least ${MIN_PASSWORD_LENGTH} characters long.` });
       return;
     }
 
@@ -111,7 +112,7 @@ export default function ChangePasswordPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
+                placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
                 className="w-full pl-10 pr-4 py-2.5 border rounded-xl focus:ring-2 focus:ring-blue-500 text-sm text-gray-900"
               />
             </div>

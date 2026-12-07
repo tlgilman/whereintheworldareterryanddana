@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
-import { fetchGooglePhotosPage, isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
 function cleanGoogleCdnUrl(url: string): string {
-  if (url.includes("googleusercontent.com") || url.includes("ggpht.com")) {
+  if (isGoogleImageUrl(url)) {
     // Replace crop parameters (e.g. =w1200-h630-p) with =s0 for original full resolution
     return url.replace(/=[ws]\d+(-h\d+)?.*$/i, "=s0");
   }
@@ -35,13 +35,13 @@ export async function GET(request: NextRequest) {
 
       const html = await response.text();
 
-      // Extract og:image content
+      // Extract og:image content. It is kept only if it is on a Google image server (lib/google-photos-album.ts).
       const ogMatch =
         html.match(/<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i) ||
         html.match(/<meta\s+content=["']([^"']+)["']\s+property=["']og:image["']/i) ||
         html.match(/<meta\s+name=["']twitter:image["']\s+content=["']([^"']+)["']/i);
 
-      if (ogMatch && ogMatch[1]) {
+      if (ogMatch && ogMatch[1] && isGoogleImageUrl(ogMatch[1])) {
         const fullResUrl = cleanGoogleCdnUrl(ogMatch[1]);
         return NextResponse.json({ resolvedUrl: fullResUrl, originalUrl: targetUrl });
       }

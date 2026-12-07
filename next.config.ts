@@ -1,6 +1,27 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Sent with everything the server answers:
+  // - nosniff: browsers use the file type the server states instead of guessing one.
+  // - X-Frame-Options: no other site can show these pages inside a frame, so the sign-in and change-password pages
+  //   can't be dressed up as something else. Nothing here frames its own pages either.
+  // - Referrer-Policy: other sites learn only that a visitor came from this site, not which page.
+  // - Strict-Transport-Security: browsers that have been here once use https only, for a year.
+  // There is no Content-Security-Policy yet: one strict enough to matter needs trying against the games and the
+  // home page's fonts first.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+        ],
+      },
+    ];
+  },
   // The new site was first published as a preview at these addresses. It is the front door now
   // (app/route.ts), so anyone holding an old link is sent there. Its files still live in public/preview.
   async redirects() {

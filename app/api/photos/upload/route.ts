@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
 import { addPhoto } from "@/lib/google-sheets";
-import { fetchGooglePhotosPage, isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink } from "@/lib/google-photos-album";
 
 // Adds one photo by its link. Photos are links only: an uploaded file would have to be stored as text in a sheet
 // cell, and a cell holds at most 50,000 characters, far less than a photo.
 
 function cleanGoogleCdnUrl(url: string): string {
-  if (url.includes("googleusercontent.com") || url.includes("ggpht.com")) {
+  if (isGoogleImageUrl(url)) {
     // Replace crop parameters (e.g. =w1200-h630-p) with =s0 for original full resolution
     return url.replace(/=[ws]\d+(-h\d+)?.*$/i, "=s0");
   }
   return url;
 }
 
-/** A Google Photos sharing link becomes the photo's own image address; any other link is kept as it is. */
+/**
+ * A Google Photos sharing link becomes the photo's own image address; any other link is kept as it is. The address
+ * read out of the sharing page is used only if it is on a Google image server (lib/google-photos-album.ts).
+ */
 async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
   let cleanUrl = inputUrl.trim().replace(/[?&]authuser=\d+/g, "");
   cleanUrl = cleanGoogleCdnUrl(cleanUrl);
@@ -33,7 +36,7 @@ async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
         html.match(/<meta\s+content=["']([^"']+)["']\s+property=["']og:image["']/i) ||
         html.match(/<meta\s+name=["']twitter:image["']\s+content=["']([^"']+)["']/i);
 
-      if (ogMatch && ogMatch[1]) {
+      if (ogMatch && ogMatch[1] && isGoogleImageUrl(ogMatch[1])) {
         return cleanGoogleCdnUrl(ogMatch[1]);
       }
     } catch (e) {

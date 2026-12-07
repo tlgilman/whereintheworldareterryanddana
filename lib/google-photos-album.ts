@@ -30,6 +30,24 @@ export function isGooglePhotosShareLink(link: string): boolean {
   }
 }
 
+/**
+ * Whether an image address is on Google's photo servers (googleusercontent.com or ggpht.com), judged by its real
+ * host. An image address read out of a fetched Google Photos page is kept only if it passes: every visitor's browser
+ * loads the photos the site lists, so they must not come from wherever a page happened to point.
+ */
+export function isGoogleImageUrl(link: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+  return ["googleusercontent.com", "ggpht.com"].some(
+    (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)
+  );
+}
+
 const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const MAX_REDIRECTS = 5;
@@ -109,12 +127,12 @@ export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlb
     }
   }
 
-  // Also check og:image meta tag if set
+  // Also check og:image meta tag if set, as long as it names a Google image server like the matches above.
   const ogMatch =
     html.match(/<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i) ||
     html.match(/<meta\s+content=["']([^"']+)["']\s+property=["']og:image["']/i);
 
-  if (ogMatch && ogMatch[1] && matches.size === 0) {
+  if (ogMatch && ogMatch[1] && matches.size === 0 && isGoogleImageUrl(ogMatch[1])) {
     const ogClean = ogMatch[1].replace(/=[ws]\d+(-h\d+)?.*$/i, "") + "=s0";
     matches.add(ogClean);
   }

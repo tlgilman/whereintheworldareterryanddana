@@ -1,8 +1,16 @@
 import CredentialsProvider from "next-auth/providers/credentials";
 import { NextAuthOptions } from "next-auth";
+import { randomUUID } from "crypto";
 
 import { getUserByEmail, invalidateUsersCache } from "@/lib/google-sheets";
+import { clearFailedSignIns, recordFailedSignIn, signInWaitMinutes } from "@/lib/sign-in-limit";
 import * as bcrypt from "bcryptjs";
+
+// A bcrypt hash of a random throwaway password, made once per server at the same cost as the real ones (10). A
+// password is checked against it when there is no such account, so a wrong email takes as long to answer as a wrong
+// password and the timing doesn't tell anyone which addresses have accounts.
+let standInHash: Promise<string> | undefined;
+const getStandInHash = () => (standInHash ??= bcrypt.hash(randomUUID(), 10));
 
 // The Users tab of the sheet is the only list of people who can sign in. There is no built-in admin or guest
 // password and no Google sign-in: every session belongs to a row there, and ends when that row is gone.
@@ -15,23 +23,44 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
+        const email = credentials?.email?.trim() ?? "";
+        const password = credentials?.password ?? "";
+        if (!email || !password) return null;
 
-        try {
-          const user = await getUserByEmail(credentials.email);
-          if (user && user.password && (await bcrypt.compare(credentials.password, user.password))) {
-            return {
-              id: user.id,
-              name: user.name,
-              email: user.email,
-              role: user.role,
-              mustChangePassword: user.mustChangePassword ?? false,
-            };
-          }
-        } catch (error) {
-          console.error("Auth error:", error);
+        // Too many wrong passwords for this address lately (lib/sign-in-limit.ts). The sign-in page shows this message.
+        const wait = signInWaitMinutes(email);
+        if (wait) {
+          throw new Error(`Too many failed sign-ins for this email. Try again in ${wait} minute${wait === 1 ? "" : "s"}.`);
         }
 
+        let user: Awaited<ReturnType<typeof getUserByEmail>> = null;
+        try {
+          user = await getUserByEmail(email);
+        } catch (error) {
+          // The sheet can't be read just now. That isn't a wrong password, so it doesn't count against the address.
+          console.error("Auth error:", error);
+          return null;
+        }
+
+        let matches = false;
+        try {
+          matches = await bcrypt.compare(password, user?.password || (await getStandInHash()));
+        } catch {
+          // A stored hash that isn't a bcrypt hash matches nothing.
+        }
+
+        if (user && user.password && matches) {
+          clearFailedSignIns(email);
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            role: user.role,
+            mustChangePassword: user.mustChangePassword ?? false,
+          };
+        }
+
+        recordFailedSignIn(email);
         return null;
       },
     }),
