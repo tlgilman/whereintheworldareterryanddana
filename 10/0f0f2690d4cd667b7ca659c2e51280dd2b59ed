@@ -1,0 +1,19 @@
+package-lock.json
+  s_6987bea4f30415::t_2e701fb8681739 1757-1759
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "100f0f2690d4cd667b7ca659c2e51280dd2b59ed",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
