@@ -1,0 +1,21 @@
+customHttp.yml
+  s_6987bea4f30415::t_20c907174abc8d 1-18
+next.config.ts
+  s_6987bea4f30415::t_27d88600b3a853 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c51b2b13dad9d5a0f6bfadc24b6d363586adebf7",
+  "prompts": {},
+  "sessions": {
+    "s_6987bea4f30415": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "909f871b-144e-4531-9070-0b8a297bd38a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "tlgilman <terry.gilman@gmail.com>"
+    }
+  }
+}
