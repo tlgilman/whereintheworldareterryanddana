@@ -52,9 +52,10 @@ export async function POST(request: NextRequest) {
     const now = Date.now();
     if (countedRecently(`${ip}|${path}`, now)) return notCounted("repeat");
 
-    // A server on this computer shares the live sheet, so its page views stay out of the log.
-    const onThisComputer = ["localhost", "127.0.0.1", "[::1]"].includes(request.nextUrl.hostname);
-    if (process.env.NODE_ENV !== "production" || onThisComputer || isLocalAddress(ip)) return notCounted("local");
+    // A server on this computer shares the live sheet, so its page views stay out of the log. The visitor's address
+    // gives it away: Next fills in x-forwarded-for from the connection when nothing in front of the server has. The
+    // host name in request.nextUrl can't be used for this, because Next puts "localhost" there on the live server too.
+    if (process.env.NODE_ENV !== "production" || isLocalAddress(ip)) return notCounted("local");
 
     if (tooManyWrites(now)) return notCounted("busy");
 
