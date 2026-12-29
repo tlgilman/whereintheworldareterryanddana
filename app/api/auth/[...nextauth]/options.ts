@@ -2,8 +2,8 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { NextAuthOptions } from "next-auth";
 import { randomUUID } from "crypto";
 
-import { getUserByEmail, invalidateUsersCache } from "@/lib/users";
-import { readSessionVersion } from "@/lib/google-sheets";
+import { getUserByEmail, invalidateUsersCache, usersTableEnabled } from "@/lib/users";
+import { readSessionVersion } from "@/lib/session-version";
 import { clearFailedSignIns, recordFailedSignIn, signInWaitMinutes } from "@/lib/sign-in-limit";
 import * as bcrypt from "bcryptjs";
 
@@ -13,9 +13,9 @@ import * as bcrypt from "bcryptjs";
 let standInHash: Promise<string> | undefined;
 const getStandInHash = () => (standInHash ??= bcrypt.hash(randomUUID(), 10));
 
-// The account list is the only list of people who can sign in: the Users tab, or the DynamoDB table when
-// USERS_TABLE is set. There is no built-in admin or guest password and no Google sign-in. A session ends when
-// that account is gone, or when its session version no longer matches the one stored at sign-in.
+// The DynamoDB table named by USERS_TABLE is the only list of people who can sign in. There is no
+// built-in admin or guest password and no Google sign-in. A session ends when that account is gone,
+// or when its session version no longer matches the one stored at sign-in.
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -39,7 +39,8 @@ export const authOptions: NextAuthOptions = {
         try {
           user = await getUserByEmail(email);
         } catch (error) {
-          // The sheet can't be read just now. That isn't a wrong password, so it doesn't count against the address.
+          // The account table can't be read just now, or USERS_TABLE is missing. That isn't a wrong
+          // password, so it doesn't count against the address. The sign-in page shows its usual message.
           console.error("Auth error:", error);
           return null;
         }
@@ -86,15 +87,16 @@ export const authOptions: NextAuthOptions = {
       try {
         account = token.email ? await getUserByEmail(token.email) : null;
       } catch (error) {
-        // The sheet can't be read just now: keep the session as it is rather than signing everyone out.
+        // A missing USERS_TABLE is a configuration fault, not a brief outage: end the session.
+        // If the table is set but can't be read just now, keep the session rather than signing everyone out.
         console.error("Could not re-check the signed-in account:", error);
+        if (!usersTableEnabled()) throw error;
         return token;
       }
 
-      // No such account: it was removed, or the session comes from a sign-in the site no longer has (the old
-      // built-in admin and guest passwords). Throwing ends the session: NextAuth treats it as signed out and
-      // clears the cookie.
-      if (!account) throw new Error("The signed-in account is not in the Users tab");
+      // No such account: it was removed, or the session comes from a sign-in the site no longer has.
+      // Throwing ends the session: NextAuth treats it as signed out and clears the cookie.
+      if (!account) throw new Error("The signed-in account is not in the accounts table");
 
       // A password change or an expiry bumps the account's session version. Other sessions still carry the
       // old number and end here. The session that just changed its own password asks for an update, and that

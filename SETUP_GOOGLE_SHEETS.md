@@ -53,7 +53,7 @@ Follow these steps to generate the credentials needed for your Travel Tracker.
 1.  Open your Google Sheet with the travel data.
 2.  Click the big green **Share** button.
 3.  In the "Add people and groups" box, paste the service account email (`GOOGLE_SERVICE_ACCOUNT_EMAIL` in `.env.local`) (e.g., `travel-tracker-bot@your-project.iam.gserviceaccount.com`).
-4.  Make sure "Editor" is selected. The site writes the Users, Visitors, Photos and Albums tabs, so it needs to edit this sheet, and only this sheet.
+4.  Make sure "Editor" is selected. The site writes the Visitors, Photos and Albums tabs, so it needs to edit this sheet, and only this sheet. Accounts live in DynamoDB, not in the sheet.
 5.  Click **Send** (unchecked "Notify people" if you want, it doesn't matter).
 
 ## 7. Get Sheet ID and Tab ID
