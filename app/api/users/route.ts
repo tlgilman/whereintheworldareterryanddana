@@ -6,6 +6,7 @@ import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/google-s
 import { sendWelcomeEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
+import { clearFailedSignIns, recordFailedSignIn, signInWaitMinutes } from "@/lib/sign-in-limit";
 import * as bcrypt from "bcryptjs";
 
 const TOO_SHORT = `A password must be at least ${MIN_PASSWORD_LENGTH} characters long.`;
@@ -125,7 +126,7 @@ export async function PUT(req: Request) {
 
   try {
     const body = await req.json();
-    const { password, name, email } = body;
+    const { password, name, email, currentPassword } = body;
 
     if (mustChangePassword && (password === undefined || password === '')) {
       return NextResponse.json({ error: 'Choose a new password first.' }, { status: 403 });
@@ -150,6 +151,33 @@ export async function PUT(req: Request) {
       }
       if (password.length > MAX_PASSWORD) {
         return NextResponse.json({ error: `A password must be at most ${MAX_PASSWORD} characters long.` }, { status: 400 });
+      }
+      // A voluntary change of one's own password needs the current one. The forced change after a temporary
+      // password does not: that person has just signed in with it. An admin setting someone else's password
+      // does not either.
+      if (isOwnAccount && !mustChangePassword) {
+        const wait = signInWaitMinutes(ownEmail);
+        if (wait) {
+          return NextResponse.json(
+            { error: `Too many failed sign-ins for this email. Try again in ${wait} minute${wait === 1 ? "" : "s"}.` },
+            { status: 429 },
+          );
+        }
+        if (typeof currentPassword !== "string" || !currentPassword) {
+          return NextResponse.json({ error: "Enter your current password." }, { status: 400 });
+        }
+        const account = await getUserByEmail(ownEmail);
+        let matches = false;
+        try {
+          matches = Boolean(account?.password) && (await bcrypt.compare(currentPassword, account?.password || ""));
+        } catch {
+          matches = false;
+        }
+        if (!matches) {
+          recordFailedSignIn(ownEmail);
+          return NextResponse.json({ error: "The current password is not right." }, { status: 403 });
+        }
+        clearFailedSignIns(ownEmail);
       }
       updates.password = await bcrypt.hash(password, 10);
       // Saving a new password is the only thing that clears "must change password", and the request can't set
