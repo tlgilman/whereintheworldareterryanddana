@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
-import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink, readGooglePhotosHtml } from "@/lib/google-photos-album";
 
 function cleanGoogleCdnUrl(url: string): string {
   if (isGoogleImageUrl(url)) {
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
       // Its redirects are followed only while they stay on Google Photos.
       const response = await fetchGooglePhotosPage(cleanUrl);
 
-      const html = await response.text();
+      const html = await readGooglePhotosHtml(response);
 
       // Extract og:image content. It is kept only if it is on a Google image server (lib/google-photos-album.ts).
       const ogMatch =

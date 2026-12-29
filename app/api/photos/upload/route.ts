@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
 import { addPhoto } from "@/lib/google-sheets";
-import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink } from "@/lib/google-photos-album";
+import { fetchGooglePhotosPage, isGoogleImageUrl, isGooglePhotosShareLink, readGooglePhotosHtml } from "@/lib/google-photos-album";
 
 // Adds one photo by its link. Photos are links only: an uploaded file would have to be stored as text in a sheet
 // cell, and a cell holds at most 50,000 characters, far less than a photo.
@@ -29,7 +29,7 @@ async function resolveGooglePhotosUrl(inputUrl: string): Promise<string> {
       // Its redirects are followed only while they stay on Google Photos.
       const response = await fetchGooglePhotosPage(cleanUrl);
 
-      const html = await response.text();
+      const html = await readGooglePhotosHtml(response);
 
       const ogMatch =
         html.match(/<meta\s+property=["']og:image["']\s+content=["']([^"']+)["']/i) ||
