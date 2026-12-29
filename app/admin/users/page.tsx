@@ -1,7 +1,7 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { User } from "@/app/types/User";
@@ -49,6 +49,9 @@ export default function AdminUsersPage() {
   const [status, setStatus] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [actionUserEmail, setActionUserEmail] = useState<string | null>(null);
+  // One action at a time. They share one message line, so a second action would replace the first one's result, an
+  // error included, before anyone has seen it.
+  const isBusy = isSubmitting || actionUserEmail !== null;
 
   const [tempPasswordNotice, setTempPasswordNotice] = useState<{
     email: string;
@@ -76,6 +79,12 @@ export default function AdminUsersPage() {
       fetchUsers();
     }
   }, [session]);
+
+  // The message is above the form, out of sight for someone who has scrolled down to the account buttons.
+  const statusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (status) statusRef.current?.scrollIntoView({ block: "nearest" });
+  }, [status]);
 
   if (session?.user?.role !== "admin") {
     return (
@@ -254,7 +263,8 @@ export default function AdminUsersPage() {
         {/* Global Status Banner */}
         {status && (
           <div
-            className={`flex items-center space-x-3 p-4 rounded-xl text-sm font-medium ${
+            ref={statusRef}
+            className={`scroll-my-4 flex items-center space-x-3 p-4 rounded-xl text-sm font-medium ${
               status.type === "success"
                 ? "bg-green-50 text-green-800 border border-green-200"
                 : "bg-red-50 text-red-800 border border-red-200"
@@ -404,7 +414,7 @@ export default function AdminUsersPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isBusy}
                 className="flex items-center space-x-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md hover:shadow-lg transition-all disabled:opacity-50 text-sm"
               >
                 <UserPlus className="w-4 h-4" />
@@ -452,7 +462,6 @@ export default function AdminUsersPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {users.map((u) => {
-                    const isProcessing = actionUserEmail === u.email;
                     return (
                       <tr key={u.id || u.email} className="hover:bg-gray-50/80 transition-colors">
                         <td className="py-3.5 px-4">
@@ -491,7 +500,7 @@ export default function AdminUsersPage() {
                         <td className="py-3.5 px-4 space-x-2">
                           <button
                             onClick={() => handleResendEmail(u.email)}
-                            disabled={isProcessing}
+                            disabled={isBusy}
                             className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50"
                             title="Generate new temporary password and send email"
                           >
@@ -501,7 +510,7 @@ export default function AdminUsersPage() {
 
                           <button
                             onClick={() => handleExpirePassword(u.email)}
-                            disabled={isProcessing || u.mustChangePassword}
+                            disabled={isBusy || u.mustChangePassword}
                             className="inline-flex items-center space-x-1 px-2.5 py-1.5 bg-gray-50 hover:bg-amber-50 text-gray-700 hover:text-amber-800 border border-gray-200 rounded-lg text-xs font-medium transition-colors disabled:opacity-40"
                             title="Require password reset on next sign in"
                           >
