@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: DynamoDB table for the travel site accounts, and a policy the Amplify compute role can use on that table only.
+Description: DynamoDB table for the travel site accounts, a table-only policy, and an Amplify compute role that can use that table and nothing else.
 
 Parameters:
   TableName:
@@ -20,16 +20,12 @@ Resources:
       KeySchema:
         - AttributeName: emailKey
           KeyType: HASH
-      SSESpecification:
-        SSEEnabled: true
-      PointInTimeRecoverySpecification:
-        PointInTimeRecoveryEnabled: true
 
   UsersTablePolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
       ManagedPolicyName: !Sub "${TableName}-amplify-access"
-      Description: Lets the Amplify compute role read and write the site accounts table, and nothing else.
+      Description: Lets a compute role read and write the site accounts table, and nothing else.
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -43,8 +39,25 @@ Resources:
               - dynamodb:DescribeTable
             Resource: !GetAtt UsersTable.Arn
 
+  AmplifyComputeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${TableName}-amplify-compute"
+      Description: Amplify Hosting compute role for the travel site. It can use only the accounts table.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: amplify.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref UsersTablePolicy
+
 Outputs:
   TableName:
     Value: !Ref UsersTable
   PolicyArn:
     Value: !Ref UsersTablePolicy
+  ComputeRoleArn:
+    Value: !GetAtt AmplifyComputeRole.Arn

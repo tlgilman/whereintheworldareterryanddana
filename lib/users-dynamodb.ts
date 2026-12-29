@@ -16,7 +16,9 @@ const client = () => {
     const endpoint = process.env.AWS_ENDPOINT_URL_DYNAMODB || process.env.DYNAMODB_ENDPOINT;
     doc = DynamoDBDocumentClient.from(
       new DynamoDBClient({
-        region: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-1",
+        // Amplify Hosting will not store a setting whose name starts with AWS_, so the
+        // region defaults here. USERS_TABLE_REGION overrides it when the table is elsewhere.
+        region: process.env.USERS_TABLE_REGION?.trim() || "us-east-1",
         ...(endpoint ? { endpoint } : {}),
       }),
       { marshallOptions: { removeUndefinedValues: true } },
