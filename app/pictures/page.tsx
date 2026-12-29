@@ -15,7 +15,6 @@ import {
   Sparkles,
   Calendar,
 } from "lucide-react";
-import Navigation from "@/components/Navigation";
 import PhotoModal from "@/components/PhotoModal";
 import PhotoUploadModal from "@/components/PhotoUploadModal";
 
@@ -95,8 +94,6 @@ export default function PictureBookPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <Navigation />
-
       {/* Hero Header */}
       <section className="bg-gradient-to-r from-slate-900 via-indigo-950 to-blue-900 text-white pt-24 pb-16 px-4">
         <div className="max-w-7xl mx-auto text-center space-y-4">
