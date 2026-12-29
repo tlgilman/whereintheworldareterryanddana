@@ -13,6 +13,7 @@ export async function GET() {
       GOOGLE_PRIVATE_KEY: !!process.env.GOOGLE_PRIVATE_KEY,
       NEXTAUTH_SECRET: !!process.env.NEXTAUTH_SECRET,
       NEXTAUTH_URL: !!process.env.NEXTAUTH_URL,
+      USERS_TABLE: !!process.env.USERS_TABLE,
     },
     connectivity: {
       googleSheets: false,

@@ -1,7 +1,7 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import { User } from "@/app/types/User";
-import { readSessionVersion } from "@/lib/google-sheets";
+import { readSessionVersion } from "@/lib/session-version";
 
 // Accounts live in one DynamoDB table when USERS_TABLE is set. Credentials come from the default chain:
 // on Amplify that is the hosting compute role. This file never reads an access key from the site's settings.

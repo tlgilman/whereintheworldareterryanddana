@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Copies account rows from the sheet's Users tab into the DynamoDB table named by USERS_TABLE.
+// Historical restore only. The live site no longer reads a Users tab, and that tab has been
+// removed from the sheet. This script copies account rows from a Users tab, if one still exists
+// in an older copy of the sheet, into the DynamoDB table named by USERS_TABLE.
 // Dry-run by default. Pass --apply to write. Does not change or delete any sheet row.
 // Prints counts only: no emails, names, or password hashes.
 //

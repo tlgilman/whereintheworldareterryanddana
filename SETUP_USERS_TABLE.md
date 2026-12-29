@@ -1,6 +1,6 @@
-# Moving accounts to DynamoDB
+# Accounts in DynamoDB
 
-Until `USERS_TABLE` is set, the site keeps using the Users tab. Do these steps in order. Nothing here needs an AWS access key.
+Sign-in needs `USERS_TABLE`. The site does not read a Users tab, and that tab is no longer in the sheet. Do these steps in order if the table is not set up yet. Nothing here needs an AWS access key.
 
 ## 1. Create the stack
 
@@ -25,9 +25,9 @@ The table uses on-demand billing. Point-in-time recovery is off, so the table do
 
 If the app already has a compute role you want to keep, leave that role selected and attach the stack's managed policy `travel-site-users-amplify-access` to it instead.
 
-## 3. Copy the accounts
+## 3. Copy accounts only from an older Users tab
 
-On your computer, in the project folder, with `.env.local` already holding the Google settings:
+The live sheet no longer has a Users tab. `scripts/migrate-users-to-dynamodb.cjs` is only for a historical restore, if an older copy of the sheet still has that tab. On your computer, in the project folder:
 
 ```bash
 aws login
@@ -40,24 +40,21 @@ That is a dry run. It prints counts only. If the counts look right:
 USERS_TABLE=travel-site-users node --env-file=.env.local scripts/migrate-users-to-dynamodb.cjs --apply
 ```
 
-The script writes only missing accounts. It does not change or delete any sheet row. Running it again is safe.
+The script writes only missing accounts. It does not change or delete any sheet row.
 
 ## 4. Point the site at the table
 
 1. In the Amplify console, open **Hosting** → **Environment variables**.
-2. Add `USERS_TABLE` with the table name from the stack output.
+2. Set `USERS_TABLE` to the table name from the stack output.
 3. Save.
 4. Redeploy the `master` branch.
 
-The table is in `us-east-1`. You do not set a region.
+The table is in `us-east-1`. You do not set a region. If `USERS_TABLE` is missing, sign-in and the account pages fail, and the rest of the site still opens.
 
 ## 5. Check
 
-Sign in and open `/admin/users`. The list should match the accounts that were copied.
+Sign in and open `/admin/users`.
 
-## 6. Roll back
+## 6. If sign-in must stop
 
-1. In Amplify, remove the `USERS_TABLE` environment variable.
-2. Redeploy `master`.
-
-The site goes back to the Users tab. Accounts created or changed after the switch exist only in the table, so a rollback will not include those later changes. Leave the Users tab in place until you decide separately to remove it.
+Remove `USERS_TABLE` and redeploy. Sign-in then fails closed. The site will not recreate a Users tab, and it will not read one.

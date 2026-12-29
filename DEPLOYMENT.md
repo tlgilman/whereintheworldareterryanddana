@@ -17,16 +17,16 @@ You must configure the following environment variables in your deployment platfo
 > cannot cost anything. Full steps and the reason are in `SETUP_GOOGLE_SHEETS.md`.
 | `NEXTAUTH_SECRET` | Secret key for NextAuth. | Generate one using `openssl rand -base64 32` or any random string generator. |
 | `NEXTAUTH_URL` | The URL of your deployed site. | Your domain name (e.g., `https://www.example.com`). |
+| `USERS_TABLE` | DynamoDB table for accounts. The site does not read a Users tab. | See `SETUP_USERS_TABLE.md`. |
 
 ### Optional Variables
 
 | Variable Name | Description | Default |
 | :--- | :--- | :--- |
 | `GOOGLE_SHEET_TAB_ID` | The ID of the specific tab in the sheet. | `0` (the first tab) |
-| `USERS_TABLE` | DynamoDB table for accounts. Empty: the Users tab is used. | empty |
-| `USERS_TABLE_REGION` | Region of that table. Amplify cannot store names that start with `AWS_`. | `us-east-1` |
+| `USERS_TABLE_REGION` | Region of the accounts table. Amplify cannot store names that start with `AWS_`. | `us-east-1` |
 
-People sign in only with the accounts in the sheet's Users tab, which admins manage at `/admin/users`. The site no
+People sign in only with the accounts in that DynamoDB table, which admins manage at `/admin/users`. The site no
 longer reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GUEST_PASSWORD`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`: delete
 them from Amplify if an older setup still has them.
 

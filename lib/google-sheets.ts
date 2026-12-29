@@ -1,7 +1,6 @@
 import { GoogleSpreadsheet, GoogleSpreadsheetWorksheet } from 'google-spreadsheet';
 import { JWT } from 'google-auth-library';
 import { TravelData } from '@/app/types/Travel-data';
-import { User } from '@/app/types/User';
 import { Photo } from '@/app/types/Photo';
 import { readVisitorRow, type VisitorData } from '@/lib/visitor-rules';
 
@@ -34,7 +33,6 @@ interface DataCache<T> {
 let travelDataCache: DataCache<TravelData[]> | null = null;
 let photosCache: DataCache<Photo[]> | null = null;
 let albumsCache: DataCache<AlbumData[]> | null = null;
-let usersCache: DataCache<User[]> | null = null;
 const DATA_CACHE_TTL = 15 * 1000; // 15 seconds memory cache
 
 export const invalidatePhotosCache = () => {
@@ -43,10 +41,6 @@ export const invalidatePhotosCache = () => {
 
 export const invalidateAlbumsCache = () => {
   albumsCache = null;
-};
-
-export const invalidateUsersCache = () => {
-  usersCache = null;
 };
 
 export const invalidateTravelDataCache = () => {
@@ -178,14 +172,6 @@ export const addTrip = async (trip: TravelData) => {
 };
 
 const VISITOR_HEADERS = ['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent'];
-const USER_HEADERS = ['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt'];
-
-/** A missing or unreadable session version counts as 0, so older rows and older cookies still match. */
-export const readSessionVersion = (value: unknown): number => {
-  const n = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-};
-
 // google-spreadsheet v5 throws from `headerValues` until the header row has been loaded.
 const headerRowLoaded = (sheet: GoogleSpreadsheetWorksheet) => {
   try {
@@ -258,140 +244,6 @@ export const getVisitors = async (): Promise<VisitorData[]> => {
 
     const rows = await sheet.getRows();
     return rows.map((row) => readVisitorRow((column) => row.get(column))).reverse();
-  });
-};
-
-export const getUsers = async (): Promise<User[]> => {
-  const now = Date.now();
-  if (usersCache && now - usersCache.timestamp < DATA_CACHE_TTL) {
-    return usersCache.data;
-  }
-
-  return withRetry(async () => {
-    const doc = await getDoc();
-    let sheet = doc.sheetsByTitle['Users'];
-
-    if (!sheet) {
-      sheet = await doc.addSheet({ title: 'Users' });
-      await sheet.setHeaderRow(USER_HEADERS);
-      return [];
-    } else {
-      await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
-    }
-
-    const rows = await sheet.getRows();
-    const data: User[] = rows.map(row => ({
-      id: row.get('id'),
-      name: row.get('name'),
-      email: row.get('email'),
-      password: row.get('password'),
-      role: row.get('role'),
-      mustChangePassword: String(row.get('mustChangePassword')).toLowerCase() === 'true',
-      sessionVersion: readSessionVersion(row.get('sessionVersion')),
-      createdAt: row.get('createdAt'),
-      updatedAt: row.get('updatedAt'),
-    }));
-
-    usersCache = { data, timestamp: Date.now() };
-    return data;
-  });
-};
-
-export const getUserByEmail = async (email: string): Promise<User | null> => {
-  const users = await getUsers();
-  return users.find(user => user.email.toLowerCase() === email.toLowerCase()) || null;
-};
-
-export const createUser = async (user: Omit<User, 'createdAt' | 'updatedAt'>): Promise<User> => {
-  return withRetry(async () => {
-    const doc = await getDoc();
-    let sheet = doc.sheetsByTitle['Users'];
-
-    if (!sheet) {
-      sheet = await doc.addSheet({ title: 'Users' });
-      await sheet.setHeaderRow(USER_HEADERS);
-    } else {
-      await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
-    }
-
-    const timestamp = new Date().toISOString();
-    const newUser = {
-      ...user,
-      mustChangePassword: user.mustChangePassword ?? true,
-      sessionVersion: 0,
-      createdAt: timestamp,
-      updatedAt: timestamp,
-    };
-
-    // Raw, so a value that starts with "=" stays text instead of becoming a formula.
-    // sessionVersion is written only when that column is already in the sheet. Adding it here would
-    // rewrite the header row (ensureSheetHeaders) and shift older rows.
-    const row: Record<string, string> = {
-      id: newUser.id,
-      name: newUser.name,
-      email: newUser.email,
-      password: newUser.password || '',
-      role: newUser.role,
-      mustChangePassword: newUser.mustChangePassword ? 'true' : 'false',
-      createdAt: newUser.createdAt,
-      updatedAt: newUser.updatedAt,
-    };
-    if (sheet.headerValues.includes('sessionVersion')) row.sessionVersion = '0';
-    await sheet.addRow(row, { raw: true });
-
-    invalidateUsersCache();
-    return newUser;
-  });
-};
-
-export const updateUser = async (email: string, updates: Partial<User>): Promise<User | null> => {
-  return withRetry(async () => {
-    const doc = await getDoc();
-    const sheet = doc.sheetsByTitle['Users'];
-    if (!sheet) return null;
-
-    await ensureSheetHeaders(sheet, USER_HEADERS, 'mustChangePassword');
-
-    const rows = await sheet.getRows();
-    const row = rows.find(r => r.get('email')?.toLowerCase() === email.toLowerCase());
-
-    if (!row) return null;
-
-    const timestamp = new Date().toISOString();
-
-    Object.entries(updates).forEach(([key, value]) => {
-      if (key !== 'email' && key !== 'id' && key !== 'createdAt' && key !== 'sessionVersion') {
-        if (key === 'mustChangePassword') {
-          row.set(key, value ? 'true' : 'false');
-        } else {
-          row.set(key, value);
-        }
-      }
-    });
-
-    // A password change or an expiry ends other sessions, but only when the sheet already has the column.
-    // The site never adds that column itself: rewriting the header row would shift older account rows.
-    if ((updates.password !== undefined || updates.mustChangePassword === true) && sheet.headerValues.includes('sessionVersion')) {
-      row.set('sessionVersion', String(readSessionVersion(row.get('sessionVersion')) + 1));
-    }
-
-    row.set('updatedAt', timestamp);
-    // Raw, so a name someone types for themselves that starts with "=" stays text instead of becoming a formula.
-    await row.save({ raw: true });
-
-    invalidateUsersCache();
-
-    return {
-      id: row.get('id'),
-      name: row.get('name'),
-      email: row.get('email'),
-      password: row.get('password'),
-      role: row.get('role'),
-      mustChangePassword: String(row.get('mustChangePassword')).toLowerCase() === 'true',
-      sessionVersion: readSessionVersion(row.get('sessionVersion')),
-      createdAt: row.get('createdAt'),
-      updatedAt: timestamp,
-    };
   });
 };
 

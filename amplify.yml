@@ -10,8 +10,8 @@ frontend:
         - npm ci
     build:
       commands:
-        # Hand the server only the settings it reads. Sign-in goes through the Users tab alone, so ADMIN_ and GUEST_
-        # settings are not copied, even while they are still set in Amplify.
+        # Hand the server only the settings it reads. Sign-in goes through the DynamoDB accounts table, so ADMIN_
+        # and GUEST_ settings are not copied, even while they are still set in Amplify.
         - env | grep -e GOOGLE_ -e NEXTAUTH_ -e SMTP_ -e USERS_TABLE >> .env.production
         - npm run build
   artifacts:
