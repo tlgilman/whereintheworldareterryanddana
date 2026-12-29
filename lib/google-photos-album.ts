@@ -52,6 +52,21 @@ const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const MAX_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 10_000;
+// Shared album pages are large, but a response bigger than this is not a page this site should read into memory.
+const MAX_PAGE_BYTES = 8 * 1024 * 1024;
+
+/** The HTML of a Google Photos page, refused if it is larger than MAX_PAGE_BYTES. */
+export async function readGooglePhotosHtml(response: Response): Promise<string> {
+  const declared = Number(response.headers.get("content-length") || "0");
+  if (declared > MAX_PAGE_BYTES) {
+    throw new Error("The Google Photos page is too large.");
+  }
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.byteLength > MAX_PAGE_BYTES) {
+    throw new Error("The Google Photos page is too large.");
+  }
+  return buffer.toString("utf8");
+}
 
 /**
  * Fetches a Google Photos sharing link. Redirects are followed one at a time, and only while the next address is
@@ -90,7 +105,7 @@ export async function extractAlbumPhotos(albumUrl: string): Promise<ExtractedAlb
     throw new Error(`Failed to fetch Google Photos album (HTTP ${response.status})`);
   }
 
-  const html = await response.text();
+  const html = await readGooglePhotosHtml(response);
 
   // Extract Album Title if present
   let title = "Google Photos Album";

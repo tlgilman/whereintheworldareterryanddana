@@ -23,7 +23,8 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { email, action } = body;
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const action = body?.action;
 
     if (!email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });

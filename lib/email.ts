@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { escapeHtml } from "@/lib/html-escape";
 
 interface SendWelcomeEmailParams {
   email: string;
@@ -81,6 +82,11 @@ export async function sendWelcomeEmail({
   const siteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const fromEmail = process.env.SMTP_FROM || "Terry & Dana <noreply@traveltracker.com>";
   const isAdmin = role === "admin";
+  const safeName = escapeHtml(name);
+  const safeEmail = escapeHtml(email);
+  const safeRole = escapeHtml(role);
+  const safePassword = escapeHtml(tempPassword);
+  const safeSiteUrl = escapeHtml(siteUrl);
 
   const adminGuideHtml = isAdmin
     ? `
@@ -91,9 +97,9 @@ export async function sendWelcomeEmail({
       </p>
 
       <ul style="color: #166534; font-size: 14px; padding-left: 20px; line-height: 1.6;">
-        <li><strong>📷 Adding Destination Photos:</strong> Click <em>"Add Photos"</em> at <a href="${siteUrl}/pictures" style="color: #047857;">${siteUrl}/pictures</a>, then paste a Google Photos shared album link or a single photo link.</li>
+        <li><strong>📷 Adding Destination Photos:</strong> Click <em>"Add Photos"</em> at <a href="${safeSiteUrl}/pictures" style="color: #047857;">${safeSiteUrl}/pictures</a>, then paste a Google Photos shared album link or a single photo link.</li>
         <li><strong>🗑️ Deleting Photos:</strong> Click on any photo to open the Lightbox view, then click the red trash icon in the top header.</li>
-        <li><strong>👥 Managing Users:</strong> Visit <a href="${siteUrl}/admin/users" style="color: #047857;">${siteUrl}/admin/users</a> to create new accounts, resend welcome emails, or force password resets.</li>
+        <li><strong>👥 Managing Users:</strong> Visit <a href="${safeSiteUrl}/admin/users" style="color: #047857;">${safeSiteUrl}/admin/users</a> to create new accounts, resend welcome emails, or force password resets.</li>
         <li><strong>🗺️ Managing Trips & Travel Data:</strong> Edit trip destinations, arrival/departure dates, and home base statuses directly in your Google Spreadsheet.</li>
       </ul>
     </div>
@@ -115,17 +121,17 @@ export async function sendWelcomeEmail({
           <p style="color: #64748b; font-size: 14px; margin-top: 6px;">Where in the World are Terry and Dana?</p>
         </div>
 
-        <p style="color: #334155; font-size: 16px;">Hi <strong>${name}</strong>,</p>
+        <p style="color: #334155; font-size: 16px;">Hi <strong>${safeName}</strong>,</p>
         
         <p style="color: #334155; font-size: 15px; line-height: 1.6;">
-          An account has been created for you on our travel website as <strong>${role.toUpperCase()}</strong>.
+          An account has been created for you on our travel website as <strong>${safeRole.toUpperCase()}</strong>.
         </p>
 
         <!-- Temporary Credentials Card -->
         <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 20px; margin: 20px 0;">
           <h3 style="margin-top: 0; color: #1e40af; font-size: 16px;">🔑 Your Temporary Login Credentials</h3>
-          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Email:</strong> ${email}</p>
-          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Temporary Password:</strong> <code style="background-color: #dbeafe; padding: 3px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${tempPassword}</code></p>
+          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Email:</strong> ${safeEmail}</p>
+          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Temporary Password:</strong> <code style="background-color: #dbeafe; padding: 3px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${safePassword}</code></p>
           <p style="margin-top: 12px; margin-bottom: 0; color: #dc2626; font-size: 13px; font-weight: 600;">
             ⚠️ Note: For your security, you will be required to change this temporary password immediately upon your first sign-in.
           </p>
@@ -133,7 +139,7 @@ export async function sendWelcomeEmail({
 
         <!-- Call to Action Button -->
         <div style="text-align: center; margin: 28px 0;">
-          <a href="${siteUrl}/auth/signin" style="background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-weight: 700; font-size: 15px; display: inline-block;">
+          <a href="${safeSiteUrl}/auth/signin" style="background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-weight: 700; font-size: 15px; display: inline-block;">
             Sign In to Travel Tracker →
           </a>
         </div>
@@ -162,6 +168,10 @@ export async function sendPasswordResetEmail({
 }: SendResetEmailParams): Promise<EmailResult> {
   const siteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const fromEmail = process.env.SMTP_FROM || "Terry & Dana <noreply@traveltracker.com>";
+  const safeName = escapeHtml(name);
+  const safeEmail = escapeHtml(email);
+  const safePassword = escapeHtml(tempPassword);
+  const safeSiteUrl = escapeHtml(siteUrl);
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -174,19 +184,19 @@ export async function sendPasswordResetEmail({
       <div style="max-w: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; padding: 32px; border: 1px solid #e2e8f0;">
         
         <h2 style="color: #1e293b; font-size: 22px; margin-top: 0;">🔐 Password Reset Request</h2>
-        <p style="color: #334155; font-size: 15px;">Hi <strong>${name}</strong>,</p>
+        <p style="color: #334155; font-size: 15px;">Hi <strong>${safeName}</strong>,</p>
         <p style="color: #334155; font-size: 15px;">An administrator has re-issued a temporary password for your account.</p>
 
         <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 12px; padding: 20px; margin: 20px 0;">
-          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Email:</strong> ${email}</p>
-          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>New Temporary Password:</strong> <code style="background-color: #dbeafe; padding: 3px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${tempPassword}</code></p>
+          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>Email:</strong> ${safeEmail}</p>
+          <p style="margin: 6px 0; color: #1e3a8a; font-size: 14px;"><strong>New Temporary Password:</strong> <code style="background-color: #dbeafe; padding: 3px 8px; border-radius: 6px; font-weight: bold; color: #1d4ed8;">${safePassword}</code></p>
           <p style="margin-top: 12px; margin-bottom: 0; color: #dc2626; font-size: 13px; font-weight: 600;">
             ⚠️ You will be prompted to set a new permanent password immediately upon sign-in.
           </p>
         </div>
 
         <div style="text-align: center; margin: 28px 0;">
-          <a href="${siteUrl}/auth/signin" style="background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-weight: 700; font-size: 15px; display: inline-block;">
+          <a href="${safeSiteUrl}/auth/signin" style="background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 9999px; font-weight: 700; font-size: 15px; display: inline-block;">
             Sign In & Reset Password →
           </a>
         </div>

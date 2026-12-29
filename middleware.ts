@@ -16,6 +16,12 @@ export default withAuth(
       return NextResponse.redirect(new URL("/auth/change-password", req.url));
     }
 
+    // Admin pages are for administrators. A signed-in account with another role is sent home.
+    // The pages themselves also refuse, and every admin API checks the role again.
+    if (pathname.startsWith("/admin") && token?.role !== "admin") {
+      return NextResponse.redirect(new URL("/", req.url));
+    }
+
     return NextResponse.next();
   },
   {

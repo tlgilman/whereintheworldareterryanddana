@@ -42,7 +42,10 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { albumUrl, location, country, title } = body;
+    const albumUrl = typeof body?.albumUrl === "string" ? body.albumUrl.trim() : "";
+    const location = typeof body?.location === "string" ? body.location.trim() : "";
+    const country = typeof body?.country === "string" ? body.country.trim() : "";
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
 
     if (!albumUrl || !location) {
       return NextResponse.json(
@@ -52,7 +55,7 @@ export async function POST(request: NextRequest) {
     }
 
     // The public photo list fetches every saved album link, so only a real Google Photos sharing link is kept.
-    if (typeof albumUrl !== "string" || !isGooglePhotosShareLink(albumUrl.trim())) {
+    if (!isGooglePhotosShareLink(albumUrl)) {
       return NextResponse.json(
         { error: "Paste a Google Photos shared album link (https://photos.app.goo.gl/...)." },
         { status: 400 }
@@ -71,9 +74,9 @@ export async function POST(request: NextRequest) {
     }
 
     const newAlbum = await addAlbum({
-      albumUrl: albumUrl.trim(),
-      location: location.trim(),
-      country: country ? country.trim() : "",
+      albumUrl,
+      location,
+      country,
       title: resolvedTitle,
       photoCount: photoCount,
       createdBy: session.user.email || "Terry & Dana",

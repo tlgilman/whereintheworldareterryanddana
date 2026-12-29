@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
   // Sent with everything the server answers:
@@ -7,20 +8,16 @@ const nextConfig: NextConfig = {
   //   can't be dressed up as something else. Nothing here frames its own pages either.
   // - Referrer-Policy: other sites learn only that a visitor came from this site, not which page.
   // - Strict-Transport-Security: browsers that have been here once use https only, for a year.
-  // There is no Content-Security-Policy yet: one strict enough to matter needs trying against the games and the
-  // home page's fonts first.
+  // - Content-Security-Policy: scripts, frames and form posts stay on this site. See lib/security-headers.ts.
+  // - Permissions-Policy: the browser is not asked for the camera, microphone, location or similar.
+  // - Cross-Origin-Opener-Policy: another site cannot keep a handle on a window it opened here.
   // On Amplify this rule reaches only what the Next server answers. The files Amplify serves straight from its
-  // storage (public/ and /_next/static) get the same four from customHttp.yml, so keep the two lists the same.
+  // storage (public/ and /_next/static) get the same list from customHttp.yml, so keep the two lists the same.
   async headers() {
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Strict-Transport-Security", value: "max-age=31536000" },
-        ],
+        headers: SECURITY_HEADERS,
       },
     ];
   },

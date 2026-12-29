@@ -9,6 +9,13 @@ import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";
 import * as bcrypt from "bcryptjs";
 
 const TOO_SHORT = `A password must be at least ${MIN_PASSWORD_LENGTH} characters long.`;
+const ROLES = new Set(["admin", "user", "guest"]);
+const MAX_NAME = 80;
+const MAX_EMAIL = 254;
+const MAX_PASSWORD = 200;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const asText = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 export async function GET() {
   if (!(await getAdminSession())) {
@@ -33,10 +40,22 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
-    const { name, email, role, password } = body;
+    const name = asText(body?.name);
+    const email = asText(body?.email);
+    const role = asText(body?.role);
+    const password = body?.password;
 
     if (!name || !email || !role) {
       return NextResponse.json({ error: 'Missing required fields (name, email, role)' }, { status: 400 });
+    }
+    if (name.length > MAX_NAME) {
+      return NextResponse.json({ error: `A name must be at most ${MAX_NAME} characters long.` }, { status: 400 });
+    }
+    if (email.length > MAX_EMAIL || !EMAIL.test(email)) {
+      return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+    }
+    if (!ROLES.has(role)) {
+      return NextResponse.json({ error: 'Role must be admin, user or guest.' }, { status: 400 });
     }
 
     const existingUser = await getUserByEmail(email);
@@ -50,6 +69,9 @@ export async function POST(req: Request) {
     if (customPassword && customPassword.length < MIN_PASSWORD_LENGTH) {
       return NextResponse.json({ error: TOO_SHORT }, { status: 400 });
     }
+    if (customPassword.length > MAX_PASSWORD) {
+      return NextResponse.json({ error: `A password must be at most ${MAX_PASSWORD} characters long.` }, { status: 400 });
+    }
     const rawTempPassword = customPassword || generateTempPassword();
     const hashedPassword = await bcrypt.hash(rawTempPassword, 10);
 
@@ -58,7 +80,7 @@ export async function POST(req: Request) {
       name,
       email,
       password: hashedPassword,
-      role,
+      role: role as "admin" | "user" | "guest",
       mustChangePassword: true,
     });
 
@@ -115,10 +137,19 @@ export async function PUT(req: Request) {
     const isOwnAccount = targetEmail.toLowerCase() === ownEmail.toLowerCase();
 
     const updates: Record<string, string | boolean> = {};
-    if (!mustChangePassword && typeof name === 'string' && name.trim()) updates.name = name.trim();
+    if (!mustChangePassword && typeof name === 'string' && name.trim()) {
+      const trimmed = name.trim();
+      if (trimmed.length > MAX_NAME) {
+        return NextResponse.json({ error: `A name must be at most ${MAX_NAME} characters long.` }, { status: 400 });
+      }
+      updates.name = trimmed;
+    }
     if (password !== undefined && password !== '') {
       if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
         return NextResponse.json({ error: TOO_SHORT }, { status: 400 });
+      }
+      if (password.length > MAX_PASSWORD) {
+        return NextResponse.json({ error: `A password must be at most ${MAX_PASSWORD} characters long.` }, { status: 400 });
       }
       updates.password = await bcrypt.hash(password, 10);
       // Saving a new password is the only thing that clears "must change password", and the request can't set
