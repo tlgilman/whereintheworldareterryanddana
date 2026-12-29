@@ -22,7 +22,6 @@ const eslintConfig = [
       "scripts/**",
       "site-trial/**",
       "Analysis/**",
-      "add-coordinates.js",
       "next-env.d.ts",
     ],
   },
