@@ -180,6 +180,12 @@ export const addTrip = async (trip: TravelData) => {
 const VISITOR_HEADERS = ['timestamp', 'ip', 'device', 'city', 'state', 'country', 'isp', 'path', 'referrer', 'userAgent'];
 const USER_HEADERS = ['id', 'name', 'email', 'password', 'role', 'mustChangePassword', 'createdAt', 'updatedAt'];
 
+/** A missing or unreadable session version counts as 0, so older rows and older cookies still match. */
+export const readSessionVersion = (value: unknown): number => {
+  const n = typeof value === 'number' ? value : parseInt(String(value ?? ''), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
 // google-spreadsheet v5 throws from `headerValues` until the header row has been loaded.
 const headerRowLoaded = (sheet: GoogleSpreadsheetWorksheet) => {
   try {
@@ -281,6 +287,7 @@ export const getUsers = async (): Promise<User[]> => {
       password: row.get('password'),
       role: row.get('role'),
       mustChangePassword: String(row.get('mustChangePassword')).toLowerCase() === 'true',
+      sessionVersion: readSessionVersion(row.get('sessionVersion')),
       createdAt: row.get('createdAt'),
       updatedAt: row.get('updatedAt'),
     }));
@@ -311,24 +318,26 @@ export const createUser = async (user: Omit<User, 'createdAt' | 'updatedAt'>): P
     const newUser = {
       ...user,
       mustChangePassword: user.mustChangePassword ?? true,
+      sessionVersion: 0,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
 
     // Raw, so a value that starts with "=" stays text instead of becoming a formula.
-    await sheet.addRow(
-      {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        password: newUser.password || '',
-        role: newUser.role,
-        mustChangePassword: newUser.mustChangePassword ? 'true' : 'false',
-        createdAt: newUser.createdAt,
-        updatedAt: newUser.updatedAt,
-      },
-      { raw: true },
-    );
+    // sessionVersion is written only when that column is already in the sheet. Adding it here would
+    // rewrite the header row (ensureSheetHeaders) and shift older rows.
+    const row: Record<string, string> = {
+      id: newUser.id,
+      name: newUser.name,
+      email: newUser.email,
+      password: newUser.password || '',
+      role: newUser.role,
+      mustChangePassword: newUser.mustChangePassword ? 'true' : 'false',
+      createdAt: newUser.createdAt,
+      updatedAt: newUser.updatedAt,
+    };
+    if (sheet.headerValues.includes('sessionVersion')) row.sessionVersion = '0';
+    await sheet.addRow(row, { raw: true });
 
     invalidateUsersCache();
     return newUser;
@@ -351,7 +360,7 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
     const timestamp = new Date().toISOString();
 
     Object.entries(updates).forEach(([key, value]) => {
-      if (key !== 'email' && key !== 'id' && key !== 'createdAt') {
+      if (key !== 'email' && key !== 'id' && key !== 'createdAt' && key !== 'sessionVersion') {
         if (key === 'mustChangePassword') {
           row.set(key, value ? 'true' : 'false');
         } else {
@@ -359,6 +368,12 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
         }
       }
     });
+
+    // A password change or an expiry ends other sessions, but only when the sheet already has the column.
+    // The site never adds that column itself: rewriting the header row would shift older account rows.
+    if ((updates.password !== undefined || updates.mustChangePassword === true) && sheet.headerValues.includes('sessionVersion')) {
+      row.set('sessionVersion', String(readSessionVersion(row.get('sessionVersion')) + 1));
+    }
 
     row.set('updatedAt', timestamp);
     // Raw, so a name someone types for themselves that starts with "=" stays text instead of becoming a formula.
@@ -373,6 +388,7 @@ export const updateUser = async (email: string, updates: Partial<User>): Promise
       password: row.get('password'),
       role: row.get('role'),
       mustChangePassword: String(row.get('mustChangePassword')).toLowerCase() === 'true',
+      sessionVersion: readSessionVersion(row.get('sessionVersion')),
       createdAt: row.get('createdAt'),
       updatedAt: timestamp,
     };

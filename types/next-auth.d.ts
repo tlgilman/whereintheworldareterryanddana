@@ -15,5 +15,14 @@ declare module "next-auth" {
   interface User {
     role?: string;
     mustChangePassword?: boolean;
+    sessionVersion?: number;
+  }
+}
+
+declare module "next-auth/jwt" {
+  interface JWT {
+    role?: string;
+    mustChangePassword?: boolean;
+    sessionVersion?: number;
   }
 }

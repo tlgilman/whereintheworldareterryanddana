@@ -10,6 +10,8 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1195.0",
+    "@aws-sdk/lib-dynamodb": "3.1195.0",
     "@types/d3-transition": "^3.0.9",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/app/api/auth/[...nextauth]/options";
 import { getAdminSession } from "@/lib/session";
-import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/google-sheets";
+import { createUser, getUserByEmail, getUsers, updateUser } from "@/lib/users";
 import { sendWelcomeEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-rules";

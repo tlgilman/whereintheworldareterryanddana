@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function ProfileForm({ initialName, email }: { initialName: string; email: string }) {
-  const { data: session } = useSession();
+  const { data: session, update: updateSession } = useSession();
   const router = useRouter();
   const [formData, setFormData] = useState({
     name: initialName,
@@ -57,6 +57,8 @@ export default function ProfileForm({ initialName, email }: { initialName: strin
       }
 
       setFormData((current) => ({ ...current, currentPassword: "", password: "", confirmPassword: "" }));
+      // The password change ends other sessions. Refresh this one so it keeps the new session version.
+      if (formData.password) await updateSession();
       setStatus({ type: "success", message: "Profile updated successfully" });
       router.refresh();
     } catch (error: unknown) {
