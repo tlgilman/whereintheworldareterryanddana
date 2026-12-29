@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/session";
-import { getUserByEmail, updateUser } from "@/lib/google-sheets";
+import { getUserByEmail, updateUser } from "@/lib/users";
 import { sendWelcomeEmail, sendPasswordResetEmail } from "@/lib/email";
 import { generateTempPassword } from "@/lib/temp-password";
 import * as bcrypt from "bcryptjs";

@@ -23,6 +23,8 @@ You must configure the following environment variables in your deployment platfo
 | Variable Name | Description | Default |
 | :--- | :--- | :--- |
 | `GOOGLE_SHEET_TAB_ID` | The ID of the specific tab in the sheet. | `0` (the first tab) |
+| `USERS_TABLE` | DynamoDB table for accounts. Empty: the Users tab is used. | empty |
+| `AWS_REGION` | Region of that table. | `us-east-1` |
 
 People sign in only with the accounts in the sheet's Users tab, which admins manage at `/admin/users`. The site no
 longer reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `GUEST_PASSWORD`, `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET`: delete

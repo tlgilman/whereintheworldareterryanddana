@@ -2,7 +2,8 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import { NextAuthOptions } from "next-auth";
 import { randomUUID } from "crypto";
 
-import { getUserByEmail, invalidateUsersCache } from "@/lib/google-sheets";
+import { getUserByEmail, invalidateUsersCache } from "@/lib/users";
+import { readSessionVersion } from "@/lib/google-sheets";
 import { clearFailedSignIns, recordFailedSignIn, signInWaitMinutes } from "@/lib/sign-in-limit";
 import * as bcrypt from "bcryptjs";
 
@@ -12,8 +13,9 @@ import * as bcrypt from "bcryptjs";
 let standInHash: Promise<string> | undefined;
 const getStandInHash = () => (standInHash ??= bcrypt.hash(randomUUID(), 10));
 
-// The Users tab of the sheet is the only list of people who can sign in. There is no built-in admin or guest
-// password and no Google sign-in: every session belongs to a row there, and ends when that row is gone.
+// The account list is the only list of people who can sign in: the Users tab, or the DynamoDB table when
+// USERS_TABLE is set. There is no built-in admin or guest password and no Google sign-in. A session ends when
+// that account is gone, or when its session version no longer matches the one stored at sign-in.
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -57,6 +59,7 @@ export const authOptions: NextAuthOptions = {
             email: user.email,
             role: user.role,
             mustChangePassword: user.mustChangePassword ?? false,
+            sessionVersion: readSessionVersion(user.sessionVersion),
           };
         }
 
@@ -71,6 +74,7 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role = user.role;
         token.mustChangePassword = user.mustChangePassword;
+        token.sessionVersion = readSessionVersion(user.sessionVersion);
       }
 
       // Every check reads the account again, so a new role, a forced password reset or a removed account takes
@@ -91,6 +95,16 @@ export const authOptions: NextAuthOptions = {
       // built-in admin and guest passwords). Throwing ends the session: NextAuth treats it as signed out and
       // clears the cookie.
       if (!account) throw new Error("The signed-in account is not in the Users tab");
+
+      // A password change or an expiry bumps the account's session version. Other sessions still carry the
+      // old number and end here. The session that just changed its own password asks for an update, and that
+      // refresh is allowed to take the new number so it stays signed in.
+      const accountVersion = readSessionVersion(account.sessionVersion);
+      if (trigger === "update" || user) {
+        token.sessionVersion = accountVersion;
+      } else if (readSessionVersion(token.sessionVersion) !== accountVersion) {
+        throw new Error("The signed-in session is no longer current");
+      }
 
       token.role = account.role;
       token.mustChangePassword = account.mustChangePassword ?? false;
