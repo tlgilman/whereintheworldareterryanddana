@@ -6,11 +6,6 @@ export async function GET() {
   try {
     // We can add caching here later if needed
     const data = await fetchTravelData();
-    
-    // If Google Sheets fails or returns empty (e.g. no creds yet), 
-    // we could fallback to the static file, but for now let's return what we have.
-    // In a real scenario, we might want to merge or fallback.
-    
     return NextResponse.json(data);
   } catch (error) {
     console.error('API Error:', error);
