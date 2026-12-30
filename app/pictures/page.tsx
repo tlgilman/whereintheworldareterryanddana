@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { Photo } from "@/app/types/Photo";
 import { useTravelData } from "@/hooks/useTravelData";
@@ -33,13 +33,14 @@ export default function PictureBookPage() {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
-  const signedIn = Boolean(session);
-  const fetchPhotos = useCallback(async () => {
+  // Once the signed-in list has been asked for, a late public response must not replace it.
+  const signedInList = useRef(false);
+
+  const fetchSignedInPhotos = useCallback(async (showLoading: boolean) => {
+    signedInList.current = true;
     try {
-      setLoading(true);
-      // Signed-in people keep the uncached list, so an admin sees an add or a delete at once.
-      // Signed-out visitors use the public copy, which the hosting can keep between cold starts.
-      const res = await fetch(signedIn ? "/api/photos" : "/api/photos/public");
+      if (showLoading) setLoading(true);
+      const res = await fetch("/api/photos");
       if (res.ok) {
         const data: Photo[] = await res.json();
         setPhotos(data);
@@ -49,12 +50,39 @@ export default function PictureBookPage() {
     } finally {
       setLoading(false);
     }
-  }, [signedIn]);
+  }, []);
 
   useEffect(() => {
-    if (sessionStatus === "loading") return;
-    fetchPhotos();
-  }, [sessionStatus, fetchPhotos]);
+    let cancelled = false;
+    (async () => {
+      try {
+        // Start at once. Waiting for the session check would hit the same cold server and miss the public cache.
+        const res = await fetch("/api/photos/public");
+        if (cancelled || signedInList.current) return;
+        if (res.ok) {
+          const data: Photo[] = await res.json();
+          if (!cancelled && !signedInList.current) {
+            setPhotos(data);
+            setLoading(false);
+          }
+        }
+      } catch (e) {
+        console.error("Error fetching photos", e);
+      } finally {
+        // A signed-in visitor still gets /api/photos from the session effect, even if this public read failed.
+        if (!cancelled && !signedInList.current) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sessionStatus !== "authenticated") return;
+    // Replace the public list in place. Do not flash back to the loading state.
+    fetchSignedInPhotos(false);
+  }, [sessionStatus, fetchSignedInPhotos]);
 
   // Compute unique locations and countries for filters
   const uniqueLocations = Array.from(
@@ -317,7 +345,7 @@ export default function PictureBookPage() {
           photos={filteredPhotos}
           initialIndex={selectedPhotoIndex}
           onPhotoDeleted={() => {
-            fetchPhotos();
+            fetchSignedInPhotos(true);
             setSelectedPhotoIndex(null);
           }}
         />
@@ -329,7 +357,7 @@ export default function PictureBookPage() {
           isOpen={isUploadModalOpen}
           onClose={() => setIsUploadModalOpen(false)}
           trips={travelData}
-          onPhotoUploaded={() => fetchPhotos()}
+          onPhotoUploaded={() => fetchSignedInPhotos(true)}
         />
       )}
     </div>
