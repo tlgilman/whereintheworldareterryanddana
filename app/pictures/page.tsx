@@ -22,7 +22,7 @@ export default function PictureBookPage() {
   const { data: session } = useSession();
   // Adding photos is for admins; everyone can look.
   const isAdmin = session?.user?.role === "admin";
-  const { travelData } = useTravelData({ source: "api" });
+  const { travelData } = useTravelData();
 
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loading, setLoading] = useState(true);

@@ -9,14 +9,13 @@ interface UseTravelDataReturn {
 }
 
 interface UseTravelDataOptions {
-  source?: "local" | "s3" | "api";
   autoFetch?: boolean;
 }
 
 export function useTravelData(
   options: UseTravelDataOptions = {}
 ): UseTravelDataReturn {
-  const { source = "local", autoFetch = true } = options;
+  const { autoFetch = true } = options;
 
   const [travelData, setTravelData] = useState<TravelData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,14 +32,7 @@ export function useTravelData(
         // Only clear error on first attempt to avoid flashing error states during retries
         if (attempts === 0) setError(null);
 
-        const url =
-          source === "s3"
-            ? `https://my-travel-data-bucket.s3.us-east-1.amazonaws.com/travel-data.json?v=${Date.now()}`
-            : source === "api"
-              ? `/api/travel-data`
-              : `/travel-data.json?v=${Date.now()}`;
-
-        const response = await fetch(url, {
+        const response = await fetch("/api/travel-data", {
           cache: "no-cache",
           headers: {
             "Cache-Control": "no-cache, no-store, must-revalidate",
@@ -82,10 +74,6 @@ export function useTravelData(
           const delay = baseDelay * Math.pow(2, attempts - 1);
           await new Promise((resolve) => setTimeout(resolve, delay));
         }
-      } finally {
-        // Only set loading to false if this is the last attempt or success
-        // But since we return on success, we need to handle failure case here OR before return.
-        // Actually, cleaner to handle setLoading(false) only when completely done.
       }
     }
     setLoading(false);
@@ -95,7 +83,7 @@ export function useTravelData(
     if (autoFetch) {
       fetchTravelData();
     }
-  }, [source, autoFetch]);
+  }, [autoFetch]);
 
   return {
     travelData,

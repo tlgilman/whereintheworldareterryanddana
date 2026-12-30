@@ -49,8 +49,7 @@ A full-stack travel tracking website for Terry and Dana. Visitors can see where 
 │   └── useTravelData.ts
 ├── lib/
 │   └── google-sheets.ts  # All DB operations
-├── public/
-│   └── travel-data.json  # Fallback static data
+├── public/               # Static files served as-is
 ├── middleware.ts         # Route protection
 └── types/
     └── next-auth.d.ts    # NextAuth type extensions
@@ -138,7 +137,7 @@ Three sheets in the same spreadsheet:
 ### Infrastructure
 - **Visitor tracking** — `POST /api/track-visitor` once per page per browser session (`sessionStorage`). The route skips bots, signed-in users, repeats within 30 minutes and servers on the local machine, writes at most 20 rows a minute per server instance, and stores the IP, user agent, path, referrer and CloudFront's viewer location as plain text (`lib/visitor-rules.ts`)
 - **Retry logic** — exponential backoff on both client (hook) and server (sheets lib) for transient Google API failures
-- **Fallback data** — `public/travel-data.json` used when `source: "local"` in the hook
+- **Trip source** — `/map` and `/pictures` read trips only from `GET /api/travel-data`. If that request fails, the map shows its error state and does not load a saved copy of the list.
 
 ---
 
@@ -169,8 +168,8 @@ There's a TODO comment in `google-sheets.ts:177` noting that the visitors list s
 **7. `getUserByEmail()` is a full table scan**
 `getUserByEmail()` calls `getUsers()` (which fetches all rows) and then filters in memory. For a small user base this is fine, but it's an inefficient pattern if the Users sheet ever grows.
 
-**8. `useTravelData` source option has a hardcoded placeholder**
-The hook accepts `source: "s3"` and constructs a URL to `my-travel-data-bucket.s3.us-east-1.amazonaws.com` — a placeholder that was never replaced with a real bucket. If anyone calls the hook with `source: "s3"` it will fail silently.
+**8. `useTravelData` reads only the live API**
+The hook used to accept `source: "local"` and `source: "s3"`. Those paths pointed at a static `travel-data.json` and a placeholder S3 bucket. Both are gone; the hook always calls `/api/travel-data`.
 
 ### Low Priority
 
@@ -201,7 +200,7 @@ There are no test files anywhere in the project. No unit tests for utility funct
 
 - **Pick one retry layer** — keep server-side retry in `google-sheets.ts` and remove the retry loop from `useTravelData.ts`. Simpler, and server errors should be the source of truth on retries.
 - **Add basic unit tests** for `organizeTravelData()`, `calculateStats()`, and `parseBoolean()` — these are pure functions with clear inputs/outputs, easy wins.
-- **Replace the `source: "s3"` option** — either implement it with a real bucket URL (env var) or remove the dead code path.
+- **Keep trip reads on `/api/travel-data`** — the old static file and the unused S3 source are already removed.
 
 ### Longer-term
 

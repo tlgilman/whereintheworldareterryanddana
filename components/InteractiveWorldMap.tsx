@@ -205,7 +205,7 @@ export function InteractiveWorldMap({
             description:
               selectedCountry === "Alaska" || selectedCountry === "Hawaii"
                 ? `No travel data found for ${selectedCountry} yet`
-                : "Add coordinates to travel-data.json for cities in this region",
+                : "No cities with coordinates are listed for this region yet",
           };
       }
     };
