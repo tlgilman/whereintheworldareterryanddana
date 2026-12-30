@@ -61,7 +61,7 @@ Commit both the changed source and the rebuilt `app.js` and `app.js.map`.
 
 - `/api/travel-data`: the stops. Asked for as soon as the page starts loading. If the first answer is slow or
   fails (the service behind it goes to sleep when nobody has visited for a while), the page asks again.
-- `/api/photos`: photos added on the site. They join the photos that ship with the page.
+- `/api/photos/public`: photos added on the site. They join the photos that ship with the page. The home page asks for this public copy, which carries no uploader addresses.
 - `/api/auth/session`: only to show "Signed in as" in the footer.
 - `/api/track-visitor`: the visit log shown on the admin Visitors page.
 - `api.open-meteo.com`: the weather. Free, no key. If it cannot be reached the weather line is left out.

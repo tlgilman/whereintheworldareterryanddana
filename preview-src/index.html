@@ -19,14 +19,14 @@
 <script>
 /* Ask for the travel sheet and the photo list straight away, while the rest of the page loads. */
 (function () {
-  function get(url, ms) {
+  function get(url, ms, cache) {
     var stop = window.AbortController ? new AbortController() : null;
     var timer = setTimeout(function () { if (stop) stop.abort(); }, ms);
-    return fetch(url, { cache: 'no-store', signal: stop ? stop.signal : undefined })
+    return fetch(url, { cache: cache || 'no-store', signal: stop ? stop.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); })
       .then(function (value) { clearTimeout(timer); return { ok: true, value: value }; }, function (error) { clearTimeout(timer); return { ok: false, error: String(error) }; });
   }
-  window.__early = { get: get, travel: get('/api/travel-data', 20000), photos: get('/api/photos', 45000) };
+  window.__early = { get: get, travel: get('/api/travel-data', 20000), photos: get('/api/photos/public', 45000, 'default') };
   /* If the page's own code cannot start (a very old browser, a broken download), say so on the sign instead of leaving it blank. */
   window.__fail = function () {
     if (window.__trip) return;

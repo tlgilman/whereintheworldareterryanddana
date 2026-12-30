@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPhotos, deletePhoto, getAlbums } from "@/lib/google-sheets";
+import { deletePhoto } from "@/lib/google-sheets";
 import { Photo } from "@/app/types/Photo";
-import { getAlbumPhotosCached } from "@/lib/google-photos-album";
+import { loadPhotoList } from "@/lib/photo-list";
 import { getAdminSession, getSignedInSession } from "@/lib/session";
 
 // "uploadedBy" is the email address of whoever added a photo. This list is public (the home page reads it),
 // so the address goes only to people who are signed in. Everyone else gets the same list with it left empty.
+// Signed-out visitors use /api/photos/public, which can be cached. This route stays uncached so a signed-in
+// admin sees an add or a delete at once.
 
 /** Is whoever is asking signed in? If that cannot be worked out, the answer is no. */
 async function isSignedIn(): Promise<boolean> {
@@ -25,8 +27,8 @@ export async function GET(request: NextRequest) {
     const locationFilter = searchParams.get("location");
     const countryFilter = searchParams.get("country");
 
-    const [signedIn, allPhotos] = await Promise.all([isSignedIn(), getPhotos()]);
-    let filteredPhotos = allPhotos;
+    const [signedIn, loaded] = await Promise.all([isSignedIn(), loadPhotoList()]);
+    let filteredPhotos = loaded.photos;
 
     if (locationFilter) {
       filteredPhotos = filteredPhotos.filter(
@@ -38,52 +40,6 @@ export async function GET(request: NextRequest) {
       filteredPhotos = filteredPhotos.filter(
         (p) => p.country.toLowerCase() === countryFilter.toLowerCase()
       );
-    }
-
-    // Also fetch & resolve Google Photos Shared Albums
-    try {
-      let albums = await getAlbums();
-
-      if (locationFilter) {
-        albums = albums.filter(
-          (a) => a.location.toLowerCase() === locationFilter.toLowerCase()
-        );
-      }
-
-      if (countryFilter) {
-        albums = albums.filter(
-          (a) => a.country.toLowerCase() === countryFilter.toLowerCase()
-        );
-      }
-
-      const albumPhotosPromises = albums.map(async (album) => {
-        try {
-          // Kept for 10 minutes, so visitors' page loads don't each fetch the album from Google again.
-          const result = await getAlbumPhotosCached(album.albumUrl);
-          return result.photos.map((photoUrl, index) => ({
-            id: `album_${album.id}_p${index}`,
-            location: album.location,
-            country: album.country,
-            url: photoUrl,
-            source: "google_photos" as const,
-            caption: `${album.title} (Google Photos Album)`,
-            uploadedBy: album.createdBy || "Terry & Dana",
-            uploadedAt: album.createdAt || new Date().toISOString(),
-          }));
-        } catch (err) {
-          console.error(`Error resolving album ${album.albumUrl}:`, err);
-          return [];
-        }
-      });
-
-      const resolvedAlbumPhotosSets = await Promise.all(albumPhotosPromises);
-      const resolvedAlbumPhotos = resolvedAlbumPhotosSets.flat();
-
-      // Combine individual photos + album photos
-      const combinedPhotos: Photo[] = [...filteredPhotos, ...resolvedAlbumPhotos];
-      return photosFor(signedIn, combinedPhotos);
-    } catch (albumErr) {
-      console.error("Error fetching album photos:", albumErr);
     }
 
     return photosFor(signedIn, filteredPhotos);

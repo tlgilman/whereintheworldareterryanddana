@@ -230,7 +230,7 @@ export function normalizeRows(rows) {
 }
 
 /**
- * A photo entry from /api/photos -> { key, thumb, large, caption }, or null if its address is not one a page should load.
+ * A photo entry from /api/photos/public -> { key, thumb, large, caption }, or null if its address is not one a page should load.
  * Google Photos addresses take a size suffix, so the strip asks for small copies and the viewer for large ones.
  */
 export function photoFromApi(entry, origin) {
