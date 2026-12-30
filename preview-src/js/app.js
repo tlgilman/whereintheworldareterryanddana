@@ -44,7 +44,7 @@ const travelLine = s => {
   return (s.how === 'fly' ? 'By air' : 'By car') + (time ? ', ' + time : '');
 };
 
-// The favorite shots that ship with the site, keyed by place. Photos added on the site arrive from /api/photos.
+// The favorite shots that ship with the site, keyed by place. Photos added on the site arrive from /api/photos/public.
 const HERO = {
   'Albuquerque|New Mexico': [['albuquerque', 'Balloon Fiesta, Albuquerque'], ['carlsbad', 'Carlsbad Caverns'], ['whitesands', 'White Sands']],
   'Steamboat Springs|Colorado': [['colorado', 'Estes Park']],
@@ -308,7 +308,7 @@ function addPhotos(entries, trusted) {
   });
 }
 /**
- * The photo list from /api/photos, or this browser's copy of it from the last visit. It replaces the list before it,
+ * The photo list from /api/photos/public, or this browser's copy of it from the last visit. It replaces the list before it,
  * so a photo taken off the site disappears here too. Returns the list as kept, or null if nothing changed.
  */
 let sitePhotosJson = '';
@@ -970,7 +970,7 @@ async function loadSheet(first) {
   } finally { sheetBusy = false; }
 }
 async function loadPhotos(first) {
-  const result = await fromSite('/api/photos', first, 45000);
+  const result = await fromSite('/api/photos/public', first, 45000);
   if (!result.ok || !Array.isArray(result.value)) return;
   const list = useSitePhotos(result.value);
   if (list) keepPhotos(list);

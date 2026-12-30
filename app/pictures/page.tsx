@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Photo } from "@/app/types/Photo";
 import { useTravelData } from "@/hooks/useTravelData";
@@ -19,7 +19,7 @@ import PhotoModal from "@/components/PhotoModal";
 import PhotoUploadModal from "@/components/PhotoUploadModal";
 
 export default function PictureBookPage() {
-  const { data: session } = useSession();
+  const { data: session, status: sessionStatus } = useSession();
   // Adding photos is for admins; everyone can look.
   const isAdmin = session?.user?.role === "admin";
   const { travelData } = useTravelData();
@@ -33,10 +33,13 @@ export default function PictureBookPage() {
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState<number | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
-  const fetchPhotos = async () => {
+  const signedIn = Boolean(session);
+  const fetchPhotos = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/photos");
+      // Signed-in people keep the uncached list, so an admin sees an add or a delete at once.
+      // Signed-out visitors use the public copy, which the hosting can keep between cold starts.
+      const res = await fetch(signedIn ? "/api/photos" : "/api/photos/public");
       if (res.ok) {
         const data: Photo[] = await res.json();
         setPhotos(data);
@@ -46,11 +49,12 @@ export default function PictureBookPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [signedIn]);
 
   useEffect(() => {
+    if (sessionStatus === "loading") return;
     fetchPhotos();
-  }, []);
+  }, [sessionStatus, fetchPhotos]);
 
   // Compute unique locations and countries for filters
   const uniqueLocations = Array.from(

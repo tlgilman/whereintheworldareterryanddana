@@ -23,6 +23,7 @@ const serviceAccountAuth = new JWT({
 // Cache structures for rate-limit & quota optimization
 let cachedDoc: GoogleSpreadsheet | null = null;
 let lastDocLoadTime = 0;
+let docLoad: Promise<GoogleSpreadsheet> | null = null;
 const DOC_CACHE_TTL = 30 * 1000; // 30 seconds
 
 interface DataCache<T> {
@@ -87,13 +88,19 @@ export const getDoc = async (): Promise<GoogleSpreadsheet> => {
     return cachedDoc;
   }
 
-  return withRetry(async () => {
-    const doc = new GoogleSpreadsheet(SPREADSHEET_ID as string, serviceAccountAuth);
-    await doc.loadInfo();
-    cachedDoc = doc;
-    lastDocLoadTime = Date.now();
-    return doc;
-  });
+  // Photos and albums are read together. One loadInfo is enough for both.
+  if (!docLoad) {
+    docLoad = withRetry(async () => {
+      const doc = new GoogleSpreadsheet(SPREADSHEET_ID as string, serviceAccountAuth);
+      await doc.loadInfo();
+      cachedDoc = doc;
+      lastDocLoadTime = Date.now();
+      return doc;
+    }).finally(() => {
+      docLoad = null;
+    });
+  }
+  return docLoad;
 };
 
 export const fetchTravelData = async (): Promise<TravelData[]> => {
@@ -358,6 +365,12 @@ export interface AlbumData {
   createdBy?: string;
   createdAt?: string;
 }
+
+/** Read the Photos and Albums tabs together, after one spreadsheet load. */
+export const getPhotosAndAlbums = async (): Promise<{ photos: Photo[]; albums: AlbumData[] }> => {
+  const [photos, albums] = await Promise.all([getPhotos(), getAlbums()]);
+  return { photos, albums };
+};
 
 export const getAlbums = async (): Promise<AlbumData[]> => {
   const now = Date.now();
