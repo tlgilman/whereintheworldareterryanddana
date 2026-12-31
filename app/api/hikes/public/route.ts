@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getHikes } from "@/lib/google-sheets";
+import { HIKE_PUBLIC_VERSION, normalizeHike, type Hike } from "@/lib/hikes";
 
 // Public hike list. It never reads the session, so a shared cache cannot hand one visitor another view.
 // No email, request, or hidden row is included. Query strings are refused because Amplify caches by them.
@@ -17,8 +18,13 @@ export async function GET(request: NextRequest) {
   }
   try {
     const { hikes, present } = await getHikes();
+    const normalized = hikes
+      .map((hike) => normalizeHike(hike))
+      .filter((hike): hike is Hike => hike !== null);
+    // version lets the client notice an older cached body. Bump HIKE_PUBLIC_VERSION
+    // when the hike shape changes again. Do not add a query string: this route refuses them.
     return NextResponse.json(
-      { hikes },
+      { version: HIKE_PUBLIC_VERSION, hikes: normalized },
       { headers: { "Cache-Control": present ? PUBLIC_CACHE : NO_STORE } },
     );
   } catch (error) {

@@ -218,9 +218,11 @@ export function deadlineBoard(today: string): DeadlineItem[] {
     .sort((a, b) => a.sortDate.localeCompare(b.sortDate) || a.name.localeCompare(b.name));
 }
 
-export function windowsForHike(permitIds: string[], months: string[]): PermitWindow[] {
+export function windowsForHike(permitIds: string[] | undefined, months: string[] | undefined): PermitWindow[] {
+  const ids = Array.isArray(permitIds) ? permitIds : [];
+  const monthList = Array.isArray(months) ? months : [];
   return PERMIT_WINDOWS.filter(
-    (window) => permitIds.includes(window.id) && (months.length === 0 || window.hikeMonths.some((month) => months.includes(month))),
+    (window) => ids.includes(window.id) && (monthList.length === 0 || window.hikeMonths.some((month) => monthList.includes(month))),
   );
 }
 
