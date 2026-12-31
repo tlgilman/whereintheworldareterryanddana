@@ -5,6 +5,8 @@ import { useSession } from "next-auth/react";
 import { HIKE_PUBLIC_VERSION, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
 import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
 import { deadlineBoard, windowState, windowsForHike } from "@/lib/hike-permits";
+import { driveLabel, sortHikes, type HomeBase, type SortMode } from "@/lib/hike-sort";
+import HikeMap from "@/components/HikeMapLoader";
 
 const PLAN_KEY = "hike-plan";
 
@@ -24,7 +26,7 @@ function Badge({ label }: { label: string }) {
   );
 }
 
-type Trip = { location: string; arrivalDate: string; departureDate: string };
+type Trip = { location: string; arrivalDate: string; departureDate: string; coordinates?: { lat: number; lon: number } };
 
 const emptyPlan: VisitPlan = { from: "", to: "", stars: [] };
 
@@ -51,6 +53,9 @@ export default function HikesClient({
   const [month, setMonth] = useState("all");
   const [dogsOnly, setDogsOnly] = useState(false);
   const [permitOnly, setPermitOnly] = useState(false);
+  const [sort, setSort] = useState<SortMode>("default");
+  const [mapStop, setMapStop] = useState("");
+  const [focusId, setFocusId] = useState("");
   const [partySize, setPartySize] = useState(2);
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
@@ -141,14 +146,20 @@ export default function HikesClient({
     return stay && plan.from && plan.to && overlaps(plan.from, plan.to, stay.from, stay.to);
   });
 
-  const shown = hikes.filter((hike) => {
+  const homeBases: HomeBase[] = trips
+    .filter((trip) => trip.coordinates && Number.isFinite(trip.coordinates.lat) && Number.isFinite(trip.coordinates.lon))
+    .filter((trip) => stops.some((stop) => stop === trip.location || stop.split(",")[0] === trip.location.split(",")[0]))
+    .map((trip) => ({ name: trip.location, lat: trip.coordinates!.lat, lon: trip.coordinates!.lon }));
+
+  const shown = sortHikes(hikes.filter((hike) => {
     if (stop !== "all" && hike.stop !== stop) return false;
     if (difficulty !== "all" && hike.difficulty !== difficulty) return false;
     if (month !== "all" && !(hike.bestMonths || []).includes(month)) return false;
     if (dogsOnly && !hike.dogs) return false;
     if (permitOnly && !permitNeeded(hike)) return false;
     return true;
-  });
+  }), sort);
+  const mapHikes = mapStop ? shown.filter((hike) => hike.stop === mapStop) : shown;
 
   const planned = hikes.filter(isPlanned);
   const fitting = plan.from && plan.to
@@ -332,8 +343,30 @@ export default function HikesClient({
           )}
         </section>
 
+        <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
+          <h2 className="text-xl font-bold">Map</h2>
+          <div className="flex flex-wrap gap-2">
+            {stops.map((name) => (
+              <button key={name} type="button" onClick={() => setMapStop(name)} className={`rounded-full border px-3 py-1 text-sm ${mapStop === name ? "border-blue-700 bg-blue-50" : "border-gray-300"}`}>
+                {name}
+              </button>
+            ))}
+            <button type="button" onClick={() => setMapStop("")} className="rounded-full border border-gray-300 px-3 py-1 text-sm">All stops</button>
+          </div>
+          <HikeMap hikes={mapHikes} bases={homeBases.filter((base) => !mapStop || base.name === mapStop || mapStop.split(",")[0] === base.name.split(",")[0])} focusId={focusId} starred={plan.stars} onStar={toggleStar} />
+          <p className="text-sm text-gray-600">A pin marked Home is a home base. A round pin marked H is a hike with no permit listed. A square pin marked P needs a permit or ticket. The trail guide below is the same list.</p>
+        </section>
+
         <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
           <h2 className="text-xl font-bold">Trail guide</h2>
+          <label className="text-sm">
+            Sort
+            <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)} className="ml-2 border border-gray-200 rounded-xl px-3 py-2">
+              <option value="default">Sheet order</option>
+              <option value="drive">Drive time</option>
+              <option value="length">Trail length</option>
+            </select>
+          </label>
           <div className="flex flex-wrap gap-3 text-sm">
             <select value={stop} onChange={(event) => setStop(event.target.value)} className="border border-gray-200 rounded-xl px-3 py-2">
               <option value="all">All stops</option>
@@ -355,7 +388,7 @@ export default function HikesClient({
           {loading ? <p>Loading hikes…</p> : shown.length === 0 ? <p className="text-sm text-gray-600">No hikes match these filters.</p> : (
             <ul className="space-y-3">
               {shown.map((hike) => (
-                <li key={hike.id} className="border border-gray-100 rounded-xl p-4">
+                <li key={hike.id} id={`hike-${hike.id}`} className="border border-gray-100 rounded-xl p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold">
@@ -368,7 +401,8 @@ export default function HikesClient({
                     </button>
                   </div>
                   <p className="mt-2 text-sm">{hike.description}</p>
-                  <p className="mt-1 text-sm text-gray-600">{hike.distance} · {hike.gain} · {hike.drive} drive · {(hike.bestMonths || []).map(monthLabel).join(", ")}</p>
+                  <p className="mt-1 text-sm text-gray-600">{hike.distance} · {hike.gain} · {driveLabel(hike, homeBases)} · {(hike.bestMonths || []).map(monthLabel).join(", ")}</p>
+                  {hike.trailheadLat != null && <button type="button" className="mt-1 text-sm underline" onClick={() => setFocusId(hike.id)}>Show on map</button>}
                   <p className="mt-1 text-sm text-gray-600">{hike.dogNotes} {hike.accessNotes}</p>
                   {hike.permitDeadlineNotes && <p className="mt-1 text-sm text-gray-700">{hike.permitDeadlineNotes}</p>}
                 </li>
