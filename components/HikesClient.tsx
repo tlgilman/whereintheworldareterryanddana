@@ -2,9 +2,27 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { isPlanned, permitNeeded, type Hike } from "@/lib/hikes";
-import { isoDay, monthsBetween, overlaps, planSearch, type VisitPlan } from "@/lib/hike-plan";
-import { windowsFor } from "@/lib/hike-permits";
+import { isPlanned, permitBadge, permitNeeded, type Hike } from "@/lib/hikes";
+import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
+import { deadlineBoard, windowState, windowsForHike } from "@/lib/hike-permits";
+
+const PLAN_KEY = "hike-plan";
+
+function todayLocal() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function Badge({ label }: { label: string }) {
+  if (!label) return null;
+  return (
+    <span className="inline-flex items-center rounded-full border border-amber-700 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-950">
+      {label}
+    </span>
+  );
+}
 
 type Trip = { location: string; arrivalDate: string; departureDate: string };
 
@@ -37,6 +55,25 @@ export default function HikesClient({
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [today, setToday] = useState("");
+  const [planReady, setPlanReady] = useState(false);
+  const [showPastNote, setShowPastNote] = useState(false);
+
+  useEffect(() => {
+    setToday(todayLocal());
+    if (!window.location.search) {
+      const stored = window.localStorage.getItem(PLAN_KEY);
+      const restored = stored ? readPlan(stored) : null;
+      if (restored) setPlan(restored);
+      else if (stored) window.localStorage.removeItem(PLAN_KEY);
+    }
+    setPlanReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!planReady) return;
+    window.localStorage.setItem(PLAN_KEY, planSearch(plan));
+  }, [plan, planReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,6 +135,16 @@ export default function HikesClient({
     navigator.clipboard?.writeText(url).then(() => setCopied(true)).catch(() => setCopied(false));
   };
 
+  const clearPlan = () => {
+    setPlan(emptyPlan);
+    window.localStorage.removeItem(PLAN_KEY);
+    window.history.replaceState(null, "", "/hikes");
+    setCopied(false);
+  };
+
+  const board = today ? deadlineBoard(today) : [];
+  const nextId = board.find((item) => item.state === "open" || item.state === "upcoming")?.id;
+
   const toggleStar = (id: string) => {
     setPlan((current) => ({
       ...current,
@@ -139,6 +186,29 @@ export default function HikesClient({
           </p>
         )}
 
+        <section className="bg-white rounded-2xl border-2 border-amber-700 p-5 space-y-3">
+          <h2 className="text-xl font-bold">Permits &amp; lotteries</h2>
+          <p className="text-sm text-gray-700">Upcoming deadlines, soonest first. The next one is marked Next.</p>
+          <ol className="space-y-3">
+            {board.map((item) => (
+              <li key={item.id} className={`rounded-xl border p-3 ${item.id === nextId ? "border-amber-700 bg-amber-50" : "border-gray-200"}`}>
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  {item.id === nextId && <span className="text-xs font-bold uppercase tracking-wide">Next</span>}
+                  <a className="text-blue-800 underline" href={item.link}>{item.name}</a>
+                  <Badge label={item.kind} />
+                  <span className="text-xs font-semibold text-gray-700">{item.state === "open" ? "Open now" : item.state === "upcoming" ? "Upcoming" : "No fixed date"}</span>
+                </p>
+                <p className="mt-1 text-sm text-gray-700">{item.hikeNames.join(", ")} · {item.stop} · {item.hikeMonths.join(", ")}</p>
+                <p className="mt-1 text-sm">{item.detail}</p>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="text-sm underline" onClick={() => setShowPastNote((value) => !value)}>
+            {showPastNote ? "Hide note about past windows" : "Past windows are hidden"}
+          </button>
+          {showPastNote && <p className="text-sm text-gray-600">A lottery whose close date has passed is left off this list. A reservation that has already opened stays listed while dates can still be booked.</p>}
+        </section>
+
         <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
           <h2 className="text-xl font-bold">Planned hikes</h2>
           {planned.length === 0 ? (
@@ -147,7 +217,7 @@ export default function HikesClient({
             <ul className="space-y-3">
               {planned.map((hike) => (
                 <li key={hike.id} className="border border-gray-100 rounded-xl p-3">
-                  <p className="font-semibold">{hike.name}</p>
+                  <p className="font-semibold flex flex-wrap items-center gap-2">{hike.name} <Badge label={permitBadge(hike)} /></p>
                   <p className="text-sm text-gray-600">
                     {hike.stop}
                     {hike.plannedDate ? ` · ${hike.plannedDate}` : ""}
@@ -183,6 +253,9 @@ export default function HikesClient({
             <button type="button" onClick={share} className="self-end bg-blue-600 text-white font-semibold px-4 py-2 rounded-xl text-sm">
               Copy plan link
             </button>
+            <button type="button" onClick={clearPlan} className="self-end border border-gray-300 font-semibold px-4 py-2 rounded-xl text-sm">
+              Clear plan
+            </button>
           </div>
           {copied && <p className="text-sm text-green-700">Link copied.</p>}
           {plan.from && plan.to && (
@@ -205,13 +278,25 @@ export default function HikesClient({
                   ))}
                 </ul>
               </div>
-              {overlapping.flatMap((name) => windowsFor(name, visitMonths)).map((window) => (
-                <p key={window.id}>
-                  <a className="font-semibold text-blue-700 underline" href={window.link}>{window.name}</a>
-                  {": "}
-                  {window.detail}
-                </p>
-              ))}
+              {plan.stars.map((id) => {
+                const hike = hikes.find((item) => item.id === id);
+                if (!hike) return null;
+                const windows = windowsForHike(hike.permitIds, visitMonths);
+                return (
+                  <div key={id} className="rounded-xl border border-gray-200 p-3">
+                    <p className="font-semibold flex flex-wrap items-center gap-2">{hike.name} <Badge label={permitBadge(hike)} /></p>
+                    {!permitNeeded(hike) ? <p>No permit is listed for this hike.</p> : windows.length === 0 ? <p>{hike.permitDeadlineNotes || "A permit or ticket is required. See the official link on the hike card."}</p> : windows.map((window) => (
+                      <p key={window.id}>
+                        <a className="underline" href={window.link}>{window.name}</a>
+                        {": "}
+                        {today ? windowState(window, today) : ""}
+                        {". "}
+                        {window.detail}
+                      </p>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -245,7 +330,7 @@ export default function HikesClient({
                       <p className="font-semibold">
                         {hike.link ? <a className="text-blue-700 underline" href={hike.link}>{hike.name}</a> : hike.name}
                       </p>
-                      <p className="text-sm text-gray-600">{hike.stop} · {hike.area} · {hike.difficulty}</p>
+                      <p className="text-sm text-gray-600 flex flex-wrap items-center gap-2">{hike.stop} · {hike.area} · {hike.difficulty} <Badge label={permitBadge(hike)} /></p>
                     </div>
                     <button type="button" onClick={() => toggleStar(hike.id)} className="text-sm font-semibold text-blue-700">
                       {plan.stars.includes(hike.id) ? "Starred" : "Star"}

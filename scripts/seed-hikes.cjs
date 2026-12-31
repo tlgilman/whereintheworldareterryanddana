@@ -1,15 +1,20 @@
 #!/usr/bin/env node
-// Loads the researched trails into a Google Sheet tab named Hikes.
-// Dry run unless --apply is passed. Refuses to change a Hikes tab that already has any data row.
-// Creates the tab and its header only when --apply is given and the tab is missing or empty.
+// Loads researched trails into a Google Sheet tab named Hikes.
+//
+// Default, and --apply on an empty tab: dry run unless --apply. Refuses a tab that already has data rows.
+// --append: dry run unless --apply is also passed. Adds only rows whose id is not already present.
+// Missing new header columns are added at the END of the existing header. Existing columns are not moved.
+// Existing data rows are never edited or deleted.
+//
 // Prints counts and hike ids only. Never prints the sheet id, the service account, or the key.
 //
 //   node --env-file=.env.local scripts/seed-hikes.cjs
 //   node --env-file=.env.local scripts/seed-hikes.cjs --apply
+//   node --env-file=.env.local scripts/seed-hikes.cjs --append
+//   node --env-file=.env.local scripts/seed-hikes.cjs --append --apply
 //
 // The site itself never creates this tab and never writes these rows. Do not run --apply
-// against the live sheet until the dry run looks right, and do not run it twice: the second
-// run stops because the tab is no longer empty.
+// against the live sheet until the dry run looks right.
 
 const fs = require("fs");
 const path = require("path");
@@ -19,10 +24,12 @@ const { JWT } = require("google-auth-library");
 const HEADERS = [
   "id", "stop", "name", "area", "link", "difficulty", "distance", "gain", "drive",
   "bestMonths", "dogs", "dogNotes", "accessNotes", "permitLink", "permitDeadlineNotes",
-  "description", "status", "plannedDate", "visible",
+  "description", "status", "plannedDate", "visible", "permitType", "permitIds",
 ];
+const ORIGINAL = HEADERS.slice(0, 19);
 
 const apply = process.argv.includes("--apply");
+const append = process.argv.includes("--append");
 
 function parseCsv(text) {
   const rows = [];
@@ -42,18 +49,20 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((v) => v !== ""));
 }
 
-async function main() {
-  const missing = ["GOOGLE_SHEET_ID", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_PRIVATE_KEY"].filter((name) => !process.env[name]);
-  if (missing.length) throw new Error("Missing settings: " + missing.join(", "));
-
+function readRecords() {
   const csv = parseCsv(fs.readFileSync(path.join(__dirname, "hikes-seed.csv"), "utf8"));
   if (csv[0].join(",") !== HEADERS.join(",")) throw new Error("The seed file header does not match the Hikes columns.");
   const records = csv.slice(1).map((row) => Object.fromEntries(HEADERS.map((key, i) => [key, row[i] || ""])));
-  if (records.length !== 30) throw new Error("Expected 30 seed rows.");
+  if (records.length !== 37) throw new Error("Expected 37 seed rows.");
   if (records.some((row) => row.status !== "idea" || row.visible !== "yes")) {
     throw new Error("Every seed row must start as status idea and visible yes.");
   }
+  return records;
+}
 
+async function openDoc() {
+  const missing = ["GOOGLE_SHEET_ID", "GOOGLE_SERVICE_ACCOUNT_EMAIL", "GOOGLE_PRIVATE_KEY"].filter((name) => !process.env[name]);
+  if (missing.length) throw new Error("Missing settings: " + missing.join(", "));
   const doc = new GoogleSpreadsheet(
     process.env.GOOGLE_SHEET_ID,
     new JWT({
@@ -63,6 +72,36 @@ async function main() {
     }),
   );
   await doc.loadInfo();
+  return doc;
+}
+
+async function appendRows(doc, records) {
+  const sheet = doc.sheetsByTitle["Hikes"];
+  if (!sheet) throw new Error("The Hikes tab is missing. Append does not create it.");
+  await sheet.loadHeaderRow();
+  const header = sheet.headerValues.map((value) => String(value || "").trim()).filter(Boolean);
+  if (ORIGINAL.some((name, i) => header[i] !== name)) {
+    throw new Error("The existing Hikes header does not start with the original columns. Nothing was written.");
+  }
+  const missingHeaders = HEADERS.filter((name) => !header.includes(name));
+  const rows = await sheet.getRows();
+  const present = new Set(rows.map((row) => String(row.get("id") || "").trim().toLowerCase()));
+  const added = records.filter((row) => !present.has(row.id));
+
+  console.log(apply ? "Append" : "Append dry run");
+  console.log(missingHeaders.length ? "Would add header columns at the end: " + missingHeaders.join(", ") : "Header already has the new columns.");
+  console.log(`Would append ${added.length} hikes.`);
+  console.log("Ids: " + (added.map((row) => row.id).join(", ") || "(none)"));
+  if (!apply) {
+    console.log("Nothing was written. Pass --append --apply to add the missing columns and rows.");
+    return;
+  }
+  if (missingHeaders.length) await sheet.setHeaderRow([...header, ...missingHeaders]);
+  if (added.length) await sheet.addRows(added, { raw: true });
+  console.log(`Appended ${added.length} hikes.`);
+}
+
+async function seedEmpty(doc, records) {
   const sheet = doc.sheetsByTitle["Hikes"];
   if (sheet) {
     let rows = [];
@@ -88,9 +127,15 @@ async function main() {
 
   const target = sheet || (await doc.addSheet({ title: "Hikes", headerValues: HEADERS }));
   if (sheet) await sheet.setHeaderRow(HEADERS);
-  // Raw, so a cell that starts with = stays text.
   await target.addRows(records, { raw: true });
   console.log(`Wrote ${records.length} hikes.`);
+}
+
+async function main() {
+  const records = readRecords();
+  const doc = await openDoc();
+  if (append) await appendRows(doc, records);
+  else await seedEmpty(doc, records);
 }
 
 main().catch((error) => {

@@ -43,15 +43,22 @@ them from Amplify if an older setup still has them.
 
 The public `/hikes` page reads a Google Sheet tab named `Hikes`. The site never creates that tab and never writes its rows. Until the tab exists, the page shows an empty list.
 
-Columns, in order: `id`, `stop`, `name`, `area`, `link`, `difficulty`, `distance`, `gain`, `drive`, `bestMonths`, `dogs`, `dogNotes`, `accessNotes`, `permitLink`, `permitDeadlineNotes`, `description`, `status`, `plannedDate`, `visible`.
+Columns, in order: `id`, `stop`, `name`, `area`, `link`, `difficulty`, `distance`, `gain`, `drive`, `bestMonths`, `dogs`, `dogNotes`, `accessNotes`, `permitLink`, `permitDeadlineNotes`, `description`, `status`, `plannedDate`, `visible`. Optional columns, added at the end when missing: `permitType` (`lottery`, `reservation`, `timed ticket`, `ticket`, or `none`) and `permitIds` (comma-separated permit window ids). A sheet that does not have those columns still loads.
 
 `stop` must match a trip location exactly (`Hurricane, UT` and `Salt Lake City, Utah` for the 2027 stays). `bestMonths` is a comma-separated list of `YYYY-MM`. `status` is `idea`, `planned`, `booked`, or `done`. `visible` is `yes` or `no`. Planned hikes are the rows marked `planned` or `booked`.
 
-Seed the 30 researched trails with the script. It is a dry run unless `--apply` is passed, and it refuses a Hikes tab that already has data:
+Seed an empty Hikes tab with the script. It is a dry run unless `--apply` is passed, and it refuses a tab that already has data:
 
 ```bash
 node --env-file=.env.local scripts/seed-hikes.cjs
 node --env-file=.env.local scripts/seed-hikes.cjs --apply
+```
+
+If the tab already has the original 30 rows, append the permit hikes instead. Append is also a dry run unless `--apply` is passed. It adds only ids that are not already present, and it adds `permitType` and `permitIds` at the end of the header without moving the existing columns or editing existing rows:
+
+```bash
+node --env-file=.env.local scripts/seed-hikes.cjs --append
+node --env-file=.env.local scripts/seed-hikes.cjs --append --apply
 ```
 
 Signed-in visitors can send a hike request. The first request creates a `HikeRequests` tab with these columns: `id`, `createdAt`, `email`, `name`, `arrival`, `departure`, `hikeIds`, `partySize`, `note`. Admins read them at `/admin/hike-requests`. If SMTP is configured, each admin is emailed; the request is still saved if the email fails.
