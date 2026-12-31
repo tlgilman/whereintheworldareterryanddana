@@ -61,14 +61,43 @@ export function allowHikeRequest(userKey: string): boolean {
   return true;
 }
 
-/** A browser on this site sends Origin. A cross-site form post is refused. */
-export function sameSitePost(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!origin || !host) return false;
+function originOf(value: string): string | null {
   try {
-    return new URL(origin).host === host;
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+function hostOf(value: string): string | null {
+  const host = value.split(",")[0]?.trim();
+  return host || null;
+}
+
+/**
+ * A browser on this site sends Origin. Accept it when that origin is the public
+ * site (NEXTAUTH_URL), or when its host is the Host header or the first
+ * x-forwarded-host value. Amplify's compute may see an internal Host, so the
+ * public URL has to be enough on its own. A missing or foreign Origin is refused.
+ */
+export function sameSitePost(request: Request): boolean {
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) return false;
+  const origin = originOf(originHeader);
+  if (!origin) return false;
+
+  const site = process.env.NEXTAUTH_URL ? originOf(process.env.NEXTAUTH_URL) : null;
+  if (site && origin === site) return true;
+
+  let originHost = "";
+  try {
+    originHost = new URL(origin).host;
   } catch {
     return false;
   }
+  const host = request.headers.get("host");
+  if (host && originHost === host) return true;
+  const forwarded = request.headers.get("x-forwarded-host");
+  const forwardedHost = forwarded ? hostOf(forwarded) : null;
+  return Boolean(forwardedHost && originHost === forwardedHost);
 }
