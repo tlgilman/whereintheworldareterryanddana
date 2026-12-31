@@ -6,9 +6,11 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { permitNeeded, type Hike } from "@/lib/hikes";
 import { driveLabel, type HomeBase } from "@/lib/hike-sort";
+import ExternalLink, { externalLinkHtml } from "@/components/ExternalLink";
 
 const TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}";
-const ATTRIBUTION = 'Map services and data available from <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">U.S. Geological Survey, National Geospatial Program</a>.';
+const ATTRIBUTION = `Map services and data available from ${externalLinkHtml("https://www.usgs.gov/programs/national-geospatial-program/national-map", "U.S. Geological Survey, National Geospatial Program")}.`;
+const LEAFLET_PREFIX = externalLinkHtml("https://leafletjs.com", "Leaflet");
 
 function pin(label: string, shape: "house" | "permit" | "hike") {
   const radius = shape === "permit" ? "2px" : "999px";
@@ -29,6 +31,14 @@ function Fit({ points }: { points: [number, number][] }) {
     if (points.length === 0) return;
     map.fitBounds(points, { padding: [24, 24], maxZoom: 11 });
   }, [map, key, points]);
+  return null;
+}
+
+function LeafletPrefix() {
+  const map = useMap();
+  useEffect(() => {
+    map.attributionControl?.setPrefix(LEAFLET_PREFIX);
+  }, [map]);
   return null;
 }
 
@@ -76,6 +86,7 @@ export default function HikeMap({
       className="h-80 w-full rounded-xl"
       style={{ height: "20rem", width: "100%" }}
     >
+      <LeafletPrefix />
       <TileLayer url={TILES} attribution={ATTRIBUTION} />
       <Fit points={points} />
       <PanTo target={focus ? [focus.trailheadLat!, focus.trailheadLon!] : null} />
@@ -111,6 +122,18 @@ export default function HikeMap({
               </button>
               {" · "}
               <a href={`#hike-${hike.id}`}>Show card</a>
+              {hike.link && (
+                <>
+                  <br />
+                  <ExternalLink href={hike.link}>Hike info</ExternalLink>
+                </>
+              )}
+              {permit && hike.permitLink && (
+                <>
+                  <br />
+                  <ExternalLink href={hike.permitLink}>Permit page</ExternalLink>
+                </>
+              )}
             </Popup>
           </Marker>
         );

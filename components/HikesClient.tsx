@@ -8,6 +8,7 @@ import { windowState, windowsForHike } from "@/lib/hike-permits";
 import { permitRows } from "@/lib/hike-permit-rows";
 import { driveLabel, sortHikes, type HomeBase, type SortMode } from "@/lib/hike-sort";
 import HikeMap from "@/components/HikeMapLoader";
+import ExternalLink from "@/components/ExternalLink";
 
 const PLAN_KEY = "hike-plan";
 
@@ -238,7 +239,7 @@ export default function HikesClient({
                   {row.hikeId === nextId && <span className="text-xs font-bold uppercase tracking-wide">Next</span>}
                   <a className="text-blue-800 underline" href={`#hike-${row.hikeId}`}>{row.hikeName}</a>
                   <Badge label={row.kind} />
-                  {row.permitLink && <a className="text-sm font-semibold text-blue-800 underline" href={row.permitLink}>Permit page</a>}
+                  {row.permitLink && <ExternalLink className="text-sm font-semibold text-blue-800 underline" href={row.permitLink}>Permit page</ExternalLink>}
                 </p>
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {row.chips.map((chip) => (
@@ -333,7 +334,7 @@ export default function HikesClient({
                     <p className="font-semibold flex flex-wrap items-center gap-2">{hike.name} <Badge label={permitBadge(hike)} /></p>
                     {!permitNeeded(hike) ? <p>No permit is listed for this hike.</p> : windows.length === 0 ? <p>{hike.permitDeadlineNotes || "A permit or ticket is required. See the official link on the hike card."}</p> : windows.map((window) => (
                       <p key={window.id}>
-                        <a className="underline" href={window.link}>{window.name}</a>
+                        <ExternalLink className="underline" href={window.link}>{window.name}</ExternalLink>
                         {": "}
                         {today ? windowState(window, today) : ""}
                         {". "}
@@ -396,7 +397,7 @@ export default function HikesClient({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="font-semibold">
-                        {hike.link ? <a className="text-blue-700 underline" href={hike.link}>{hike.name}</a> : hike.name}
+                        {hike.link ? <ExternalLink className="text-blue-700 underline" href={hike.link}>{hike.name}</ExternalLink> : hike.name}
                       </p>
                       <p className="text-sm text-gray-600 flex flex-wrap items-center gap-2">{hike.stop} · {hike.area} · {hike.difficulty} <Badge label={permitBadge(hike)} /></p>
                     </div>

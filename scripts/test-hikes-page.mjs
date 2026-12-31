@@ -30,6 +30,10 @@ const OLD_SHAPE = {
       description: "A permit is required.",
       status: "planned",
       plannedDate: "2027-04",
+      permitType: "lottery",
+      permitIds: ["wave-2027-04"],
+      trailheadLat: 37.0191,
+      trailheadLon: -112.0249,
     },
     {
       id: "slc-ensign",
@@ -220,8 +224,75 @@ async function openPage(cdp, { payload, path, breakStorage }) {
     return null;
   }, `page text for ${path}`);
 
+  // The map attribution is an off-site link, and it appears after the client map loads.
+  await waitFor(async () => {
+    const result = await send("Runtime.evaluate", {
+      expression: "Boolean(document.querySelector('.leaflet-control-attribution a'))",
+      returnByValue: true,
+    });
+    return result.result.value === true;
+  }, `map attribution for ${path}`);
+
+  const readLinks = async () => {
+    const linksResult = await send("Runtime.evaluate", {
+      expression: `[...document.querySelectorAll("a[href]")].map((anchor) => ({
+        href: anchor.href,
+        raw: anchor.getAttribute("href") || "",
+        target: anchor.getAttribute("target") || "",
+        rel: anchor.getAttribute("rel") || "",
+        text: (anchor.textContent || "").trim(),
+      }))`,
+      returnByValue: true,
+    });
+    return linksResult.result.value || [];
+  };
+
+  const links = await readLinks();
+  // Popup links exist only while a pin is open.
+  await send("Runtime.evaluate", {
+    expression: `(() => {
+      const pin = [...document.querySelectorAll(".leaflet-marker-icon")].find((node) => node.textContent.trim() === "P" || node.textContent.trim() === "H");
+      if (pin) pin.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return Boolean(pin);
+    })()`,
+    returnByValue: true,
+  });
+  await sleep(300);
+  links.push(...await readLinks());
+
   await cdp.send("Target.closeTarget", { targetId });
-  return text;
+  return { text, links };
+}
+
+function assertExternalLinks(name, links) {
+  const pageOrigin = new URL(BASE).origin;
+  const offsite = [];
+  for (const link of links) {
+    let url;
+    try {
+      url = new URL(link.href);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    if (url.origin === pageOrigin) {
+      if (link.raw.startsWith("#") && link.target === "_blank") {
+        throw new Error(`${name}: in-page link ${link.raw} opened a new tab`);
+      }
+      continue;
+    }
+    offsite.push(link);
+    if (link.target !== "_blank") {
+      throw new Error(`${name}: off-site link ${link.href} is missing target=_blank`);
+    }
+    if (!/\bnoopener\b/.test(link.rel)) {
+      throw new Error(`${name}: off-site link ${link.href} is missing rel=noopener`);
+    }
+  }
+  if (offsite.length === 0) {
+    throw new Error(`${name}: no off-site links were found`);
+  }
+  console.log(`ok  ${name}: ${offsite.length} off-site links open in a new tab`);
 }
 
 function assertPage(name, text, expect) {
@@ -279,8 +350,9 @@ try {
 
   for (const item of cases) {
     try {
-      const text = await openPage(cdp, item);
-      assertPage(item.name, text, item.expect);
+      const page = await openPage(cdp, item);
+      assertPage(item.name, page.text, item.expect);
+      assertExternalLinks(item.name, page.links);
     } catch (error) {
       failed += 1;
       console.error(`fail  ${item.name}: ${error.message}`);
