@@ -123,6 +123,7 @@ Three sheets in the same spreadsheet:
 - **Weather indicator** — weather display per location
 - **Skeleton loading screens** — prevents layout shift during data fetch
 - **Photo gallery** (`/pictures`) — photos and Google Photos albums per destination
+- **Hikes** (`/hikes`) — planned hikes, a trail guide from the Hikes sheet tab, and a visit planner. Signed-in visitors can send a request; admins read them at `/admin/hike-requests`.
 
 ### Protected (authenticated users)
 - **Profile page** (`/profile`) — requires login

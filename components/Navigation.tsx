@@ -3,7 +3,7 @@
 import { useSession, signIn, signOut } from "next-auth/react";
 import Link from "next/link";
 import { useState } from "react";
-import { Menu, X, User, LogOut, Image as ImageIcon, Shield, Camera, Gamepad2 } from "lucide-react";
+import { Menu, X, User, LogOut, Image as ImageIcon, Shield, Camera, Gamepad2, Mountain } from "lucide-react";
 
 // The bar over the React pages (Picture Book, sign-in, profile, admin). The front door (/) is plain HTML
 // with its own header, so this bar never appears there.
@@ -58,6 +58,16 @@ export default function Navigation() {
                       >
                         <ImageIcon className="mr-3 h-4 w-4 text-blue-600" />
                         Picture Book
+                      </Link>
+
+                      <Link
+                        href="/hikes"
+                        className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        role="menuitem"
+                        onClick={() => setIsMenuOpen(false)}
+                      >
+                        <Mountain className="mr-3 h-4 w-4 text-emerald-700" />
+                        Hikes
                       </Link>
 
                       <a
@@ -115,6 +125,13 @@ export default function Navigation() {
 
           {/* Right Side: Quick Picture Book Link */}
           <div className="flex items-center space-x-2 sm:space-x-3">
+            <Link
+              href="/hikes"
+              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
+            >
+              <Mountain className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Hikes</span>
+            </Link>
             <Link
               href="/pictures"
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200"

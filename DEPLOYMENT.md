@@ -39,6 +39,23 @@ them from Amplify if an older setup still has them.
 5. **Important:** For `GOOGLE_PRIVATE_KEY`, ensure you paste the entire key including the header and footer. If you have issues with newlines, you might need to replace actual newlines with `\n` depending on how Amplify handles multiline secrets, though usually pasting it directly works.
 6. **Redeploy** your application for the changes to take effect.
 
+## Hikes
+
+The public `/hikes` page reads a Google Sheet tab named `Hikes`. The site never creates that tab and never writes its rows. Until the tab exists, the page shows an empty list.
+
+Columns, in order: `id`, `stop`, `name`, `area`, `link`, `difficulty`, `distance`, `gain`, `drive`, `bestMonths`, `dogs`, `dogNotes`, `accessNotes`, `permitLink`, `permitDeadlineNotes`, `description`, `status`, `plannedDate`, `visible`.
+
+`stop` must match a trip location exactly (`Hurricane, UT` and `Salt Lake City, Utah` for the 2027 stays). `bestMonths` is a comma-separated list of `YYYY-MM`. `status` is `idea`, `planned`, `booked`, or `done`. `visible` is `yes` or `no`. Planned hikes are the rows marked `planned` or `booked`.
+
+Seed the 30 researched trails with the script. It is a dry run unless `--apply` is passed, and it refuses a Hikes tab that already has data:
+
+```bash
+node --env-file=.env.local scripts/seed-hikes.cjs
+node --env-file=.env.local scripts/seed-hikes.cjs --apply
+```
+
+Signed-in visitors can send a hike request. The first request creates a `HikeRequests` tab with these columns: `id`, `createdAt`, `email`, `name`, `arrival`, `departure`, `hikeIds`, `partySize`, `note`. Admins read them at `/admin/hike-requests`. If SMTP is configured, each admin is emailed; the request is still saved if the email fails.
+
 ## Troubleshooting
 
 - **500 Error on Load:** Check the build logs or runtime logs. If you see "Google Sheets credentials are missing", you missed one of the Google variables.
