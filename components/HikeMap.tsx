@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -24,13 +24,37 @@ function pin(label: string, shape: "house" | "permit" | "hike") {
   });
 }
 
-function Fit({ points }: { points: [number, number][] }) {
+function touchMap() {
+  // Headless Chrome reports hover: none without being a phone. A coarse pointer is the touch case.
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+function boundsOf(points: [number, number][]) {
+  return L.latLngBounds(points.map((point) => L.latLng(point[0], point[1])));
+}
+
+function fitPins(map: L.Map, points: [number, number][], animate: boolean) {
+  if (points.length === 0) return;
+  const bounds = boundsOf(points);
+  map.setMinZoom(3);
+  map.setMaxBounds(bounds.pad(0.75));
+  map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12, animate });
+  const settle = () => {
+    map.setMinZoom(Math.max(3, Math.floor(map.getZoom()) - 1));
+    map.setMaxBounds(bounds.pad(0.75));
+  };
+  map.once("moveend", settle);
+  window.setTimeout(settle, animate ? 450 : 0);
+}
+
+function Fit({ points, fitKey }: { points: [number, number][]; fitKey: number }) {
   const map = useMap();
   const key = points.map((point) => point.join(",")).join(";");
+  const latest = useRef(points);
+  latest.current = points;
   useEffect(() => {
-    if (points.length === 0) return;
-    map.fitBounds(points, { padding: [24, 24], maxZoom: 11 });
-  }, [map, key, points]);
+    fitPins(map, latest.current, true);
+  }, [map, key, fitKey]);
   return null;
 }
 
@@ -50,6 +74,86 @@ function PanTo({ target }: { target: [number, number] | null }) {
   return null;
 }
 
+function MapState() {
+  const map = useMap();
+  useEffect(() => {
+    const publish = () => {
+      const center = map.getCenter();
+      const node = map.getContainer();
+      node.dataset.zoom = map.getZoom().toFixed(2);
+      node.dataset.lat = center.lat.toFixed(5);
+      node.dataset.lng = center.lng.toFixed(5);
+    };
+    publish();
+    map.on("move zoom moveend zoomend", publish);
+    return () => {
+      map.off("move zoom moveend zoomend", publish);
+    };
+  }, [map]);
+  return null;
+}
+
+function TouchGestures({ onHint }: { onHint: () => void }) {
+  const map = useMap();
+  const hint = useMemo(() => ({ show: onHint }), [onHint]);
+  useEffect(() => {
+    if (!touchMap()) {
+      map.dragging.enable();
+      map.scrollWheelZoom.enable();
+      return;
+    }
+    map.dragging.disable();
+    map.scrollWheelZoom.disable();
+    const node = map.getContainer();
+    node.style.touchAction = "pan-y";
+    let pinch: { dist: number; zoom: number; lat: number; lng: number } | null = null;
+
+    const containerPoint = (touch: Touch) => {
+      const rect = node.getBoundingClientRect();
+      return L.point(touch.clientX - rect.left, touch.clientY - rect.top);
+    };
+    const middle = (touches: TouchList) => {
+      const a = containerPoint(touches[0]);
+      const b = containerPoint(touches[1]);
+      return {
+        point: L.point((a.x + b.x) / 2, (a.y + b.y) / 2),
+        dist: Math.max(1, a.distanceTo(b)),
+      };
+    };
+    const start = (event: TouchEvent) => {
+      if (event.touches.length === 1) hint.show();
+      if (event.touches.length !== 2) return;
+      event.preventDefault();
+      const mid = middle(event.touches);
+      const latlng = map.containerPointToLatLng(mid.point);
+      pinch = { dist: mid.dist, zoom: map.getZoom(), lat: latlng.lat, lng: latlng.lng };
+    };
+    const move = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return;
+      event.preventDefault();
+      const mid = middle(event.touches);
+      const zoom = pinch.zoom + Math.log2(mid.dist / pinch.dist);
+      map.setZoomAround(mid.point, zoom, { animate: false });
+      const held = map.latLngToContainerPoint([pinch.lat, pinch.lng]);
+      map.panBy(held.subtract(mid.point), { animate: false });
+    };
+    const end = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinch = null;
+    };
+    node.addEventListener("touchstart", start, { passive: false });
+    node.addEventListener("touchmove", move, { passive: false });
+    node.addEventListener("touchend", end);
+    node.addEventListener("touchcancel", end);
+    return () => {
+      node.removeEventListener("touchstart", start);
+      node.removeEventListener("touchmove", move);
+      node.removeEventListener("touchend", end);
+      node.removeEventListener("touchcancel", end);
+    };
+  }, [map, hint]);
+  return null;
+}
+
 export default function HikeMap({
   hikes,
   bases,
@@ -63,7 +167,9 @@ export default function HikeMap({
   starred: string[];
   onStar: (id: string) => void;
 }) {
-  const [movable, setMovable] = useState(false);
+  const [fitKey, setFitKey] = useState(0);
+  const [hint, setHint] = useState(false);
+  const showHint = useMemo(() => () => setHint(true), []);
   const pins = hikes.filter((hike) => hike.trailheadLat != null && hike.trailheadLon != null);
   const focus = pins.find((hike) => hike.id === focusId);
   const points: [number, number][] = useMemo(() => [
@@ -72,73 +178,95 @@ export default function HikeMap({
   ], [bases, pins]);
   const center = points[0] || [37.18, -113.3];
 
+  useEffect(() => {
+    if (!touchMap()) return;
+    setHint(true);
+    const timer = window.setTimeout(() => setHint(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <div>
-      <p className="mb-2 text-sm text-gray-600">The page scrolls past the map. Tap the map to move it.</p>
-      <button type="button" className="mb-2 text-sm underline" onClick={() => setMovable(true)}>
-        {movable ? "Map can be moved" : "Tap to move the map"}
-      </button>
-    <MapContainer
-      center={center}
-      zoom={9}
-      scrollWheelZoom={false}
-      dragging={movable}
-      className="h-80 w-full rounded-xl"
-      style={{ height: "20rem", width: "100%" }}
-    >
-      <LeafletPrefix />
-      <TileLayer url={TILES} attribution={ATTRIBUTION} />
-      <Fit points={points} />
-      <PanTo target={focus ? [focus.trailheadLat!, focus.trailheadLon!] : null} />
-      {bases.map((base) => (
-        <Marker key={base.name} position={[base.lat, base.lon]} icon={pin("Home", "house")} keyboard>
-          <Tooltip>{base.name}</Tooltip>
-          <Popup>{base.name} home base</Popup>
-        </Marker>
-      ))}
-      {pins.map((hike) => {
-        const permit = permitNeeded(hike);
-        return (
-          <Marker
-            key={hike.id}
-            position={[hike.trailheadLat!, hike.trailheadLon!]}
-            icon={pin(permit ? "P" : "H", permit ? "permit" : "hike")}
-            keyboard
-          >
-            <Tooltip>{hike.name}</Tooltip>
-            <Popup>
-              <strong>{hike.name}</strong>
-              <br />
-              {hike.lengthMiles != null ? `${hike.lengthMiles} mi` : hike.distance || "Length not listed"}
-              <br />
-              {driveLabel(hike, bases)}
-              <br />
-              {hike.difficulty}
-              <br />
-              {permit ? hike.permitType || "permit" : "no permit"}
-              <br />
-              <button type="button" onClick={() => onStar(hike.id)}>
-                {starred.includes(hike.id) ? "Starred" : "Star"}
-              </button>
-              {" · "}
-              <a href={`#hike-${hike.id}`}>Show card</a>
-              {hike.link && (
-                <>
+      {hint && <p className="mb-2 text-sm text-gray-600">Use two fingers to move the map</p>}
+      <div className="relative">
+        <MapContainer
+          center={center}
+          zoom={9}
+          minZoom={3}
+          maxZoom={16}
+          zoomSnap={0.25}
+          zoomDelta={0.5}
+          wheelPxPerZoomLevel={90}
+          scrollWheelZoom
+          dragging
+          doubleClickZoom
+          keyboard
+          className="h-80 w-full rounded-xl"
+          style={{ height: "20rem", width: "100%" }}
+        >
+          <LeafletPrefix />
+          <MapState />
+          <TouchGestures onHint={showHint} />
+          <TileLayer url={TILES} attribution={ATTRIBUTION} />
+          <Fit points={points} fitKey={fitKey} />
+          <PanTo target={focus ? [focus.trailheadLat!, focus.trailheadLon!] : null} />
+          {bases.map((base) => (
+            <Marker key={base.name} position={[base.lat, base.lon]} icon={pin("Home", "house")} keyboard>
+              <Tooltip>{base.name}</Tooltip>
+              <Popup>{base.name} home base</Popup>
+            </Marker>
+          ))}
+          {pins.map((hike) => {
+            const permit = permitNeeded(hike);
+            return (
+              <Marker
+                key={hike.id}
+                position={[hike.trailheadLat!, hike.trailheadLon!]}
+                icon={pin(permit ? "P" : "H", permit ? "permit" : "hike")}
+                keyboard
+              >
+                <Tooltip>{hike.name}</Tooltip>
+                <Popup>
+                  <strong>{hike.name}</strong>
                   <br />
-                  <ExternalLink href={hike.link}>Hike info</ExternalLink>
-                </>
-              )}
-              {permit && hike.permitLink && (
-                <>
+                  {hike.lengthMiles != null ? `${hike.lengthMiles} mi` : hike.distance || "Length not listed"}
                   <br />
-                  <ExternalLink href={hike.permitLink}>Permit page</ExternalLink>
-                </>
-              )}
-            </Popup>
-          </Marker>
-        );
-      })}
-    </MapContainer>
+                  {driveLabel(hike, bases)}
+                  <br />
+                  {hike.difficulty}
+                  <br />
+                  {permit ? hike.permitType || "permit" : "no permit"}
+                  <br />
+                  <button type="button" onClick={() => onStar(hike.id)}>
+                    {starred.includes(hike.id) ? "Starred" : "Star"}
+                  </button>
+                  {" · "}
+                  <a href={`#hike-${hike.id}`}>Show card</a>
+                  {hike.link && (
+                    <>
+                      <br />
+                      <ExternalLink href={hike.link}>Hike info</ExternalLink>
+                    </>
+                  )}
+                  {permit && hike.permitLink && (
+                    <>
+                      <br />
+                      <ExternalLink href={hike.permitLink}>Permit page</ExternalLink>
+                    </>
+                  )}
+                </Popup>
+              </Marker>
+            );
+          })}
+        </MapContainer>
+        <button
+          type="button"
+          className="absolute right-2 top-2 z-[500] rounded-md border border-gray-300 bg-white px-2 py-1 text-sm shadow-sm"
+          onClick={() => setFitKey((value) => value + 1)}
+        >
+          Fit all pins
+        </button>
+      </div>
     </div>
   );
 }
