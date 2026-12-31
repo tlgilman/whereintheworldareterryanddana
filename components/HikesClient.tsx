@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
 import { HIKE_PUBLIC_VERSION, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
 import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
-import { deadlineBoard, windowState, windowsForHike } from "@/lib/hike-permits";
+import { windowState, windowsForHike } from "@/lib/hike-permits";
+import { permitRows } from "@/lib/hike-permit-rows";
 import { driveLabel, sortHikes, type HomeBase, type SortMode } from "@/lib/hike-sort";
 import HikeMap from "@/components/HikeMapLoader";
 
@@ -62,7 +63,6 @@ export default function HikesClient({
   const [copied, setCopied] = useState(false);
   const [today, setToday] = useState("");
   const [planReady, setPlanReady] = useState(false);
-  const [showPastNote, setShowPastNote] = useState(false);
 
   useEffect(() => {
     setToday(todayLocal());
@@ -184,8 +184,8 @@ export default function HikesClient({
     setCopied(false);
   };
 
-  const board = today ? deadlineBoard(today) : [];
-  const nextId = board.find((item) => item.state === "open" || item.state === "upcoming")?.id;
+  const rows = today ? permitRows(hikes, today) : [];
+  const nextId = rows.find((row) => row.sortDate !== "9999-12-31")?.hikeId;
 
   const toggleStar = (id: string) => {
     setPlan((current) => ({
@@ -230,25 +230,29 @@ export default function HikesClient({
 
         <section className="bg-white rounded-2xl border-2 border-amber-700 p-5 space-y-3">
           <h2 className="text-xl font-bold">Permits &amp; lotteries</h2>
-          <p className="text-sm text-gray-700">Upcoming deadlines, soonest first. The next one is marked Next.</p>
+          <p className="text-sm text-gray-700">One row per permitted hike, soonest date first. The next one is marked Next.</p>
           <ol className="space-y-3">
-            {board.map((item) => (
-              <li key={item.id} className={`rounded-xl border p-3 ${item.id === nextId ? "border-amber-700 bg-amber-50" : "border-gray-200"}`}>
+            {rows.map((row) => (
+              <li key={row.hikeId} className={`rounded-xl border p-3 ${row.hikeId === nextId ? "border-amber-700 bg-amber-50" : "border-gray-200"}`}>
                 <p className="flex flex-wrap items-center gap-2 font-semibold">
-                  {item.id === nextId && <span className="text-xs font-bold uppercase tracking-wide">Next</span>}
-                  <a className="text-blue-800 underline" href={item.link}>{item.name}</a>
-                  <Badge label={item.kind} />
-                  <span className="text-xs font-semibold text-gray-700">{item.state === "open" ? "Open now" : item.state === "upcoming" ? "Upcoming" : "No fixed date"}</span>
+                  {row.hikeId === nextId && <span className="text-xs font-bold uppercase tracking-wide">Next</span>}
+                  <a className="text-blue-800 underline" href={`#hike-${row.hikeId}`}>{row.hikeName}</a>
+                  <Badge label={row.kind} />
+                  {row.permitLink && <a className="text-sm font-semibold text-blue-800 underline" href={row.permitLink}>Permit page</a>}
                 </p>
-                <p className="mt-1 text-sm text-gray-700">{item.hikeNames.join(", ")} · {item.stop} · {item.hikeMonths.join(", ")}</p>
-                <p className="mt-1 text-sm">{item.detail}</p>
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {row.chips.map((chip) => (
+                    <li
+                      key={chip.month}
+                      className={`rounded-full border px-2 py-1 text-xs font-semibold ${chip.state === "open" ? "border-amber-700 bg-amber-100 text-amber-950" : "border-gray-300 bg-white text-gray-800"}`}
+                    >
+                      {chip.label}: {chip.detail}
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ol>
-          <button type="button" className="text-sm underline" onClick={() => setShowPastNote((value) => !value)}>
-            {showPastNote ? "Hide note about past windows" : "Past windows are hidden"}
-          </button>
-          {showPastNote && <p className="text-sm text-gray-600">A lottery whose close date has passed is left off this list. A reservation that has already opened stays listed while dates can still be booked.</p>}
         </section>
 
         <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
