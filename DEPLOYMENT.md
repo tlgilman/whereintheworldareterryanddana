@@ -43,7 +43,7 @@ them from Amplify if an older setup still has them.
 
 The public `/hikes` page reads a Google Sheet tab named `Hikes`. The site never creates that tab and never writes its rows. Until the tab exists, the page shows an empty list.
 
-Columns, in order: `id`, `stop`, `name`, `area`, `link`, `difficulty`, `distance`, `gain`, `drive`, `bestMonths`, `dogs`, `dogNotes`, `accessNotes`, `permitLink`, `permitDeadlineNotes`, `description`, `status`, `plannedDate`, `visible`. Optional columns, added at the end when missing: `permitType` (`lottery`, `reservation`, `timed ticket`, `ticket`, or `none`) and `permitIds` (comma-separated permit window ids). A sheet that does not have those columns still loads.
+Columns, in order: `id`, `stop`, `name`, `area`, `link`, `difficulty`, `distance`, `gain`, `drive`, `bestMonths`, `dogs`, `dogNotes`, `accessNotes`, `permitLink`, `permitDeadlineNotes`, `description`, `status`, `plannedDate`, `visible`. Optional columns, added at the end when missing: `permitType` (`lottery`, `reservation`, `timed ticket`, `ticket`, or `none`), `permitIds` (comma-separated permit window ids), `driveMinutes`, `lengthMiles`, `trailheadLat`, and `trailheadLon`. A sheet that does not have those columns still loads. Missing or bad numbers sort last.
 
 `stop` must match a trip location exactly (`Hurricane, UT` and `Salt Lake City, Utah` for the 2027 stays). `bestMonths` is a comma-separated list of `YYYY-MM`. `status` is `idea`, `planned`, `booked`, or `done`. `visible` is `yes` or `no`. Planned hikes are the rows marked `planned` or `booked`.
 
@@ -59,6 +59,13 @@ If the tab already has the original 30 rows, append the permit hikes instead. Ap
 ```bash
 node --env-file=.env.local scripts/seed-hikes.cjs --append
 node --env-file=.env.local scripts/seed-hikes.cjs --append --apply
+```
+
+To add the numeric columns and fill only the empty cells, without changing any other cell or the row order:
+
+```bash
+node --env-file=.env.local scripts/seed-hikes.cjs --fill
+node --env-file=.env.local scripts/seed-hikes.cjs --fill --apply
 ```
 
 Signed-in visitors can send a hike request. The first request creates a `HikeRequests` tab with these columns: `id`, `createdAt`, `email`, `name`, `arrival`, `departure`, `hikeIds`, `partySize`, `note`. Admins read them at `/admin/hike-requests`. If SMTP is configured, each admin is emailed; the request is still saved if the email fails.

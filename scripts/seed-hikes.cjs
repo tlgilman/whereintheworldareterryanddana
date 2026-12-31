@@ -12,6 +12,12 @@
 //   node --env-file=.env.local scripts/seed-hikes.cjs --apply
 //   node --env-file=.env.local scripts/seed-hikes.cjs --append
 //   node --env-file=.env.local scripts/seed-hikes.cjs --append --apply
+//   node --env-file=.env.local scripts/seed-hikes.cjs --fill
+//   node --env-file=.env.local scripts/seed-hikes.cjs --fill --apply
+//
+// --fill adds the four numeric columns at the end when they are missing, then fills only empty
+// cells in those columns for ids already on the sheet. It never changes a non-empty cell,
+// any other column, or the row order.
 //
 // The site itself never creates this tab and never writes these rows. Do not run --apply
 // against the live sheet until the dry run looks right.
@@ -25,11 +31,14 @@ const HEADERS = [
   "id", "stop", "name", "area", "link", "difficulty", "distance", "gain", "drive",
   "bestMonths", "dogs", "dogNotes", "accessNotes", "permitLink", "permitDeadlineNotes",
   "description", "status", "plannedDate", "visible", "permitType", "permitIds",
+  "driveMinutes", "lengthMiles", "trailheadLat", "trailheadLon",
 ];
 const ORIGINAL = HEADERS.slice(0, 19);
+const FILL = ["driveMinutes", "lengthMiles", "trailheadLat", "trailheadLon"];
 
 const apply = process.argv.includes("--apply");
 const append = process.argv.includes("--append");
+const fill = process.argv.includes("--fill");
 
 function parseCsv(text) {
   const rows = [];
@@ -131,10 +140,51 @@ async function seedEmpty(doc, records) {
   console.log(`Wrote ${records.length} hikes.`);
 }
 
+async function fillCells(doc, records) {
+  const sheet = doc.sheetsByTitle["Hikes"];
+  if (!sheet) throw new Error("The Hikes tab is missing. Fill does not create it.");
+  await sheet.loadHeaderRow();
+  const header = sheet.headerValues.map((value) => String(value || "").trim()).filter(Boolean);
+  if (ORIGINAL.some((name, i) => header[i] !== name)) {
+    throw new Error("The existing Hikes header does not start with the original columns. Nothing was written.");
+  }
+  const missingHeaders = FILL.filter((name) => !header.includes(name));
+  const byId = new Map(records.map((row) => [row.id, row]));
+  const rows = await sheet.getRows();
+  const changes = [];
+  for (const row of rows) {
+    const id = String(row.get("id") || "").trim().toLowerCase();
+    const seed = byId.get(id);
+    if (!seed) continue;
+    for (const column of FILL) {
+      const current = String(row.get(column) || "").trim();
+      const next = String(seed[column] || "").trim();
+      if (!current && next) changes.push({ row, id, column, next });
+    }
+  }
+  console.log(apply ? "Fill" : "Fill dry run");
+  console.log(missingHeaders.length ? "Would add header columns at the end: " + missingHeaders.join(", ") : "Header already has the numeric columns.");
+  for (const column of FILL) {
+    const ids = changes.filter((change) => change.column === column).map((change) => change.id);
+    console.log(`${column}: ${ids.length}${ids.length ? " (" + ids.join(", ") + ")" : ""}`);
+  }
+  if (!apply) {
+    console.log("Nothing was written. Pass --fill --apply to add the missing columns and fill empty cells.");
+    return;
+  }
+  if (missingHeaders.length) await sheet.setHeaderRow([...header, ...missingHeaders]);
+  for (const change of changes) {
+    change.row.set(change.column, change.next);
+    await change.row.save({ raw: true });
+  }
+  console.log(`Filled ${changes.length} cells.`);
+}
+
 async function main() {
   const records = readRecords();
   const doc = await openDoc();
-  if (append) await appendRows(doc, records);
+  if (fill) await fillCells(doc, records);
+  else if (append) await appendRows(doc, records);
   else await seedEmpty(doc, records);
 }
 

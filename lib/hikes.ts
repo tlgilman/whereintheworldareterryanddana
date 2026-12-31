@@ -23,6 +23,10 @@ export const HIKE_HEADERS = [
   "visible",
   "permitType",
   "permitIds",
+  "driveMinutes",
+  "lengthMiles",
+  "trailheadLat",
+  "trailheadLon",
 ] as const;
 
 export const PERMIT_TYPES = ["lottery", "reservation", "timed ticket", "ticket", "none"] as const;
@@ -52,11 +56,15 @@ export type Hike = {
   plannedDate: string;
   permitType: PermitType | "";
   permitIds: string[];
+  driveMinutes: number | null;
+  lengthMiles: number | null;
+  trailheadLat: number | null;
+  trailheadLon: number | null;
 };
 
 // Bump this when the public JSON shape changes. Cached copies at the edge can
 // keep the previous shape for up to a day, so the client must still render them.
-export const HIKE_PUBLIC_VERSION = 2;
+export const HIKE_PUBLIC_VERSION = 3;
 
 const ID = /^[a-z0-9-]{1,64}$/;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -90,6 +98,14 @@ const asRecord = (value: unknown): Record<string, unknown> | null =>
 /** Finite numbers stay. Missing values, NaN, and non-numbers become undefined. */
 export function optionalNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** A finite number in range, including a numeric sheet cell. Anything else is null. */
+function boundedNumber(value: unknown, min: number, max: number): number | null {
+  const raw = typeof value === "number" ? String(value) : text(value, 20);
+  if (!raw || !/^-?\d+(\.\d+)?$/.test(raw)) return null;
+  const number = Number(raw);
+  return Number.isFinite(number) && number >= min && number <= max ? number : null;
 }
 
 function stringList(value: unknown, maxItems: number, maxLen: number, keep: (part: string) => boolean): string[] {
@@ -158,6 +174,10 @@ export function readHike(get: (column: string) => unknown): Hike | null {
     plannedDate: DAY.test(planned) || MONTH.test(planned) ? planned : "",
     permitType,
     permitIds,
+    driveMinutes: boundedNumber(get("driveMinutes"), 0, 24 * 60),
+    lengthMiles: boundedNumber(get("lengthMiles"), 0, 200),
+    trailheadLat: boundedNumber(get("trailheadLat"), -90, 90),
+    trailheadLon: boundedNumber(get("trailheadLon"), -180, 180),
   };
 }
 
@@ -230,6 +250,10 @@ export function normalizeHike(value: unknown): Hike | null {
     plannedDate: DAY.test(planned) || MONTH.test(planned) ? planned : "",
     permitType,
     permitIds: stringList(raw.permitIds, 12, 64, (part) => ID.test(part.toLowerCase())).map((part) => part.toLowerCase()),
+    driveMinutes: boundedNumber(raw.driveMinutes, 0, 24 * 60),
+    lengthMiles: boundedNumber(raw.lengthMiles, 0, 200),
+    trailheadLat: boundedNumber(raw.trailheadLat, -90, 90),
+    trailheadLon: boundedNumber(raw.trailheadLon, -180, 180),
   };
 
   for (const field of Object.keys(STRING_LIMITS) as (keyof typeof STRING_LIMITS)[]) {
