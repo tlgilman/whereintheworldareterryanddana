@@ -76,11 +76,43 @@ check("malformed top-level payload is an empty list", () => {
   assert.equal(old.hikes[0].id, "hurricane-wave");
 });
 
-check("current version constant is 2", () => {
-  assert.equal(HIKE_PUBLIC_VERSION, 2);
-  const current = readPublicHikes({ version: 2, hikes: [{ id: "slc-ensign", name: "Ensign Peak" }] });
-  assert.equal(current.version, 2);
+check("current version constant is 3", () => {
+  assert.equal(HIKE_PUBLIC_VERSION, 3);
+  const current = readPublicHikes({ version: 3, hikes: [{ id: "slc-ensign", name: "Ensign Peak" }] });
+  assert.equal(current.version, 3);
   assert.equal(current.malformed, false);
+});
+
+check("map and sort numbers are kept in range and bad values become null", () => {
+  const missing = normalizeHike({ id: "slc-ensign", name: "Ensign Peak" });
+  assert.equal(missing.driveMinutes, null);
+  assert.equal(missing.lengthMiles, null);
+  assert.equal(missing.trailheadLat, null);
+  assert.equal(missing.trailheadLon, null);
+  const filled = normalizeHike({
+    id: "slc-ensign",
+    name: "Ensign Peak",
+    driveMinutes: 10,
+    lengthMiles: "1.8",
+    trailheadLat: 40.76,
+    trailheadLon: -111.89,
+  });
+  assert.equal(filled.driveMinutes, 10);
+  assert.equal(filled.lengthMiles, 1.8);
+  assert.equal(filled.trailheadLat, 40.76);
+  assert.equal(filled.trailheadLon, -111.89);
+  const bad = normalizeHike({
+    id: "slc-ensign",
+    name: "Ensign Peak",
+    driveMinutes: Number.NaN,
+    lengthMiles: -1,
+    trailheadLat: 120,
+    trailheadLon: "west",
+  });
+  assert.equal(bad.driveMinutes, null);
+  assert.equal(bad.lengthMiles, null);
+  assert.equal(bad.trailheadLat, null);
+  assert.equal(bad.trailheadLon, null);
 });
 
 check("helpers tolerate a hike that still lacks permitIds", () => {

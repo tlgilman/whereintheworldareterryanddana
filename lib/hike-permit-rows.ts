@@ -69,8 +69,9 @@ export function permitRows(hikes: Hike[], today: string): PermitRow[] {
     const typed = Boolean(hike.permitType && hike.permitType !== "none") || (hike.permitIds || []).length > 0;
     // A note on Scout Lookout mentions Angels Landing, but that hike itself needs no permit.
     if (windows.length === 0 && !typed && !(!hike.permitType && hike.permitLink)) continue;
-    const months = hike.bestMonths.length
-      ? hike.bestMonths
+    const bestMonths = Array.isArray(hike.bestMonths) ? hike.bestMonths : [];
+    const months = bestMonths.length
+      ? bestMonths
       : [...new Set(windows.flatMap((window) => window.hikeMonths))].sort();
     const chips = months.map((month) => {
       const window = windows.find((item) => item.hikeMonths.includes(month));
