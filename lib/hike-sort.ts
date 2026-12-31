@@ -40,10 +40,12 @@ export function driveLabel(hike: Hike, bases: HomeBase[]): string {
 }
 
 function compareMissingLast(a: number | null, b: number | null): number {
-  if (a == null && b == null) return 0;
-  if (a == null) return 1;
-  if (b == null) return -1;
-  return a - b;
+  const left = typeof a === "number" && Number.isFinite(a) ? a : null;
+  const right = typeof b === "number" && Number.isFinite(b) ? b : null;
+  if (left == null && right == null) return 0;
+  if (left == null) return 1;
+  if (right == null) return -1;
+  return left - right;
 }
 
 export function sortHikes(hikes: Hike[], mode: SortMode): Hike[] {
