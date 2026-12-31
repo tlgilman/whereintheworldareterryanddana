@@ -21,7 +21,12 @@ export const HIKE_HEADERS = [
   "status",
   "plannedDate",
   "visible",
+  "permitType",
+  "permitIds",
 ] as const;
+
+export const PERMIT_TYPES = ["lottery", "reservation", "timed ticket", "ticket", "none"] as const;
+export type PermitType = (typeof PERMIT_TYPES)[number];
 
 export const HIKE_STATUSES = ["idea", "planned", "booked", "done"] as const;
 export type HikeStatus = (typeof HIKE_STATUSES)[number];
@@ -45,6 +50,8 @@ export type Hike = {
   description: string;
   status: HikeStatus;
   plannedDate: string;
+  permitType: PermitType | "";
+  permitIds: string[];
 };
 
 const ID = /^[a-z0-9-]{1,64}$/;
@@ -76,6 +83,13 @@ export function readHike(get: (column: string) => unknown): Hike | null {
     ? (statusRaw as HikeStatus)
     : "idea";
   const planned = text(get("plannedDate"), 10);
+  const permitRaw = text(get("permitType"), 20).toLowerCase();
+  const permitType = (PERMIT_TYPES as readonly string[]).includes(permitRaw) ? (permitRaw as PermitType) : "";
+  const permitIds = text(get("permitIds"), 200)
+    .split(",")
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => ID.test(part))
+    .slice(0, 12);
   const months = text(get("bestMonths"), 200)
     .split(",")
     .map((part) => part.trim())
@@ -100,11 +114,21 @@ export function readHike(get: (column: string) => unknown): Hike | null {
     description: text(get("description"), 800),
     status,
     plannedDate: DAY.test(planned) || MONTH.test(planned) ? planned : "",
+    permitType,
+    permitIds,
   };
 }
 
 export function permitNeeded(hike: Hike): boolean {
+  if (hike.permitType && hike.permitType !== "none") return true;
+  if (hike.permitIds.length > 0) return true;
   return Boolean(hike.permitLink || hike.permitDeadlineNotes);
+}
+
+export function permitBadge(hike: Hike): string {
+  if (hike.permitType && hike.permitType !== "none") return hike.permitType;
+  if (permitNeeded(hike)) return "permit";
+  return "";
 }
 
 export function isPlanned(hike: Hike): boolean {
