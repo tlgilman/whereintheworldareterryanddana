@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { isPlanned, permitBadge, permitNeeded, type Hike } from "@/lib/hikes";
+import { HIKE_PUBLIC_VERSION, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
 import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
 import { deadlineBoard, windowState, windowsForHike } from "@/lib/hike-permits";
 
@@ -62,17 +62,25 @@ export default function HikesClient({
   useEffect(() => {
     setToday(todayLocal());
     if (!window.location.search) {
-      const stored = window.localStorage.getItem(PLAN_KEY);
-      const restored = stored ? readPlan(stored) : null;
-      if (restored) setPlan(restored);
-      else if (stored) window.localStorage.removeItem(PLAN_KEY);
+      try {
+        const stored = window.localStorage.getItem(PLAN_KEY);
+        const restored = stored ? readPlan(stored) : null;
+        if (restored) setPlan(restored);
+        else if (stored) window.localStorage.removeItem(PLAN_KEY);
+      } catch {
+        // Safari private mode and blocked storage throw on read.
+      }
     }
     setPlanReady(true);
   }, []);
 
   useEffect(() => {
     if (!planReady) return;
-    window.localStorage.setItem(PLAN_KEY, planSearch(plan));
+    try {
+      window.localStorage.setItem(PLAN_KEY, planSearch(plan));
+    } catch {
+      // The plan still stays in page state when storage cannot be written.
+    }
   }, [plan, planReady]);
 
   useEffect(() => {
@@ -81,10 +89,29 @@ export default function HikesClient({
       fetch("/api/hikes/public").then((res) => res.json()),
       fetch("/api/travel-data").then((res) => res.json()),
     ])
-      .then(([hikeBody, tripBody]) => {
+      .then(async ([hikeBody, tripBody]) => {
         if (cancelled) return;
-        setHikes(Array.isArray(hikeBody?.hikes) ? hikeBody.hikes : []);
+        let parsed = readPublicHikes(hikeBody);
+        setHikes(parsed.hikes);
         setTrips(Array.isArray(tripBody) ? tripBody : []);
+        if (parsed.malformed) setMessage("The hike list could not be loaded.");
+        // An older or missing version is still rendered from the normalized list.
+        // A no-store refetch may replace it, but CloudFront can still serve the cached copy.
+        if (parsed.version !== HIKE_PUBLIC_VERSION) {
+          try {
+            const retry = await fetch("/api/hikes/public", { cache: "no-store" });
+            const retryBody = await retry.json().catch(() => null);
+            if (cancelled) return;
+            const retryParsed = readPublicHikes(retryBody);
+            if (!retryParsed.malformed) {
+              parsed = retryParsed;
+              setHikes(parsed.hikes);
+              setMessage((current) => (current === "The hike list could not be loaded." ? "" : current));
+            }
+          } catch {
+            // Keep the first normalized list.
+          }
+        }
       })
       .catch(() => {
         if (!cancelled) setMessage("The hike list could not be loaded.");
@@ -98,7 +125,7 @@ export default function HikesClient({
   }, []);
 
   const stops = useMemo(() => [...new Set(hikes.map((hike) => hike.stop))], [hikes]);
-  const months = useMemo(() => [...new Set(hikes.flatMap((hike) => hike.bestMonths))].sort(), [hikes]);
+  const months = useMemo(() => [...new Set(hikes.flatMap((hike) => hike.bestMonths || []))].sort(), [hikes]);
 
   const stayFor = (name: string) => {
     const trip = trips.find((item) => item.location === name);
@@ -117,7 +144,7 @@ export default function HikesClient({
   const shown = hikes.filter((hike) => {
     if (stop !== "all" && hike.stop !== stop) return false;
     if (difficulty !== "all" && hike.difficulty !== difficulty) return false;
-    if (month !== "all" && !hike.bestMonths.includes(month)) return false;
+    if (month !== "all" && !(hike.bestMonths || []).includes(month)) return false;
     if (dogsOnly && !hike.dogs) return false;
     if (permitOnly && !permitNeeded(hike)) return false;
     return true;
@@ -125,7 +152,7 @@ export default function HikesClient({
 
   const planned = hikes.filter(isPlanned);
   const fitting = plan.from && plan.to
-    ? hikes.filter((hike) => hike.bestMonths.some((item) => visitMonths.includes(item)) && (overlapping.length === 0 || overlapping.includes(hike.stop)))
+    ? hikes.filter((hike) => (hike.bestMonths || []).some((item) => visitMonths.includes(item)) && (overlapping.length === 0 || overlapping.includes(hike.stop)))
     : [];
 
   const share = () => {
@@ -137,7 +164,11 @@ export default function HikesClient({
 
   const clearPlan = () => {
     setPlan(emptyPlan);
-    window.localStorage.removeItem(PLAN_KEY);
+    try {
+      window.localStorage.removeItem(PLAN_KEY);
+    } catch {
+      // Clearing the address is enough when storage is unavailable.
+    }
     window.history.replaceState(null, "", "/hikes");
     setCopied(false);
   };
@@ -337,7 +368,7 @@ export default function HikesClient({
                     </button>
                   </div>
                   <p className="mt-2 text-sm">{hike.description}</p>
-                  <p className="mt-1 text-sm text-gray-600">{hike.distance} · {hike.gain} · {hike.drive} drive · {hike.bestMonths.map(monthLabel).join(", ")}</p>
+                  <p className="mt-1 text-sm text-gray-600">{hike.distance} · {hike.gain} · {hike.drive} drive · {(hike.bestMonths || []).map(monthLabel).join(", ")}</p>
                   <p className="mt-1 text-sm text-gray-600">{hike.dogNotes} {hike.accessNotes}</p>
                   {hike.permitDeadlineNotes && <p className="mt-1 text-sm text-gray-700">{hike.permitDeadlineNotes}</p>}
                 </li>
