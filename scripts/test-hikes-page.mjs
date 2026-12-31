@@ -45,6 +45,8 @@ const OLD_SHAPE = {
       dogs: true,
       description: "An easy walk.",
       status: "idea",
+      trailheadLat: 40.7806,
+      trailheadLon: -111.8882,
     },
   ],
 };
@@ -311,6 +313,187 @@ function assertPage(name, text, expect) {
   console.log(`ok  ${name}`);
 }
 
+async function mapState(send) {
+  const result = await send("Runtime.evaluate", {
+    expression: `(() => {
+      const map = document.querySelector(".leaflet-container");
+      if (!map) return null;
+      const rect = map.getBoundingClientRect();
+      return {
+        zoom: Number(map.dataset.zoom),
+        lat: Number(map.dataset.lat),
+        lng: Number(map.dataset.lng),
+        x: rect.x + rect.width / 2,
+        y: rect.y + rect.height / 2,
+        scrollY: window.scrollY,
+        hint: document.body.innerText.includes("Use two fingers to move the map"),
+        gate: document.body.innerText.includes("Tap to move the map"),
+      };
+    })()`,
+    returnByValue: true,
+  });
+  return result.result.value;
+}
+
+async function openMapPage(cdp, { touch }) {
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  const send = (method, params) => cdp.send(method, params, sessionId);
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Fetch.enable", {
+    patterns: [
+      { urlPattern: "*://*/api/hikes/public*", requestStage: "Request" },
+      { urlPattern: "*://*/api/travel-data*", requestStage: "Request" },
+      { urlPattern: "*://*/api/auth/session*", requestStage: "Request" },
+    ],
+  });
+  cdp.on(async (message) => {
+    if (message.sessionId !== sessionId || message.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = message.params;
+    const url = request.url;
+    try {
+      if (url.includes("/api/travel-data") || url.includes("/api/auth/session")) {
+        await send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+          body: Buffer.from(url.includes("/api/travel-data") ? "[]" : "{}").toString("base64"),
+        });
+        return;
+      }
+      if (url.includes("/api/hikes/public")) {
+        await send("Fetch.fulfillRequest", {
+          requestId,
+          responseCode: 200,
+          responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+          body: Buffer.from(JSON.stringify({ version: 3, ...OLD_SHAPE })).toString("base64"),
+        });
+        return;
+      }
+      await send("Fetch.continueRequest", { requestId });
+    } catch {
+      // The page may already have been closed.
+    }
+  });
+  if (touch) {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        const original = window.matchMedia.bind(window);
+        window.matchMedia = (query) => {
+          if (String(query).includes("pointer: coarse") || String(query).includes("hover: none")) {
+            return { matches: true, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, onchange: null, dispatchEvent() { return false; } };
+          }
+          if (String(query).includes("pointer: fine")) {
+            return { matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, onchange: null, dispatchEvent() { return false; } };
+          }
+          return original(query);
+        };
+      })();`,
+    });
+  } else {
+    await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  }
+  await send("Page.navigate", { url: `${BASE}/hikes` });
+  await waitFor(async () => {
+    const state = await mapState(send);
+    return state && Number.isFinite(state.zoom) ? state : null;
+  }, "hikes map");
+  await send("Runtime.evaluate", {
+    expression: `document.querySelector(".leaflet-container")?.scrollIntoView({ block: "center" })`,
+  });
+  await sleep(800);
+  return { targetId, send };
+}
+
+async function checkMapGestures(cdp) {
+  const desktop = await openMapPage(cdp, { touch: false });
+  const before = await mapState(desktop.send);
+  if (before.gate) throw new Error("desktop map still shows the tap gate");
+  await desktop.send("Input.dispatchMouseEvent", { type: "mousePressed", x: before.x, y: before.y, button: "left", buttons: 1, clickCount: 1 });
+  await desktop.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: before.x + 40, y: before.y + 20, button: "left", buttons: 1 });
+  await desktop.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: before.x + 90, y: before.y + 50, button: "left", buttons: 1 });
+  await desktop.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: before.x + 90, y: before.y + 50, button: "left", buttons: 0, clickCount: 1 });
+  await sleep(300);
+  const dragged = await mapState(desktop.send);
+  if (dragged.lat === before.lat && dragged.lng === before.lng) {
+    throw new Error(`mouse drag did not move the map: ${JSON.stringify({ before, dragged })}`);
+  }
+
+  await desktop.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: dragged.x, y: dragged.y, deltaX: 0, deltaY: -240 });
+  await sleep(400);
+  const wheeled = await mapState(desktop.send);
+  if (!(wheeled.zoom > dragged.zoom)) throw new Error(`wheel did not zoom in: ${dragged.zoom} -> ${wheeled.zoom}`);
+
+  await desktop.send("Input.dispatchMouseEvent", { type: "mousePressed", x: wheeled.x, y: wheeled.y, button: "left", clickCount: 2 });
+  await desktop.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: wheeled.x, y: wheeled.y, button: "left", clickCount: 2 });
+  await sleep(400);
+  const doubled = await mapState(desktop.send);
+  if (!(doubled.zoom > wheeled.zoom)) throw new Error(`double-click did not zoom in: ${wheeled.zoom} -> ${doubled.zoom}`);
+
+  await desktop.send("Runtime.evaluate", { expression: `document.querySelector(".leaflet-control-zoom-out")?.click()` });
+  await sleep(300);
+  const zoomedOut = await mapState(desktop.send);
+  if (!(zoomedOut.zoom < doubled.zoom)) throw new Error("zoom-out button did not change the zoom");
+
+  await desktop.send("Runtime.evaluate", { expression: `[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Fit all pins")?.click()` });
+  await sleep(500);
+  const fitted = await mapState(desktop.send);
+  if (!Number.isFinite(fitted.zoom)) throw new Error("Fit all pins did not leave a zoom");
+  await cdp.send("Target.closeTarget", { targetId: desktop.targetId });
+  console.log("ok  desktop map drag, wheel, double-click, zoom buttons, and fit");
+
+  const phone = await openMapPage(cdp, { touch: true });
+  const phoneBefore = await mapState(phone.send);
+  if (!phoneBefore.hint) throw new Error("phone map is missing the two-finger hint");
+  if (phoneBefore.gate) throw new Error("phone map still shows the tap gate");
+  await phone.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: phoneBefore.x, y: phoneBefore.y }],
+  });
+  await phone.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: phoneBefore.x, y: phoneBefore.y - 70 }],
+  });
+  await phone.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await sleep(300);
+  const oneFinger = await mapState(phone.send);
+  if (oneFinger.lat !== phoneBefore.lat || oneFinger.lng !== phoneBefore.lng) {
+    throw new Error("one finger moved the map instead of leaving the page scrollable");
+  }
+  if (!(oneFinger.scrollY > phoneBefore.scrollY)) {
+    throw new Error(`one finger did not scroll the page: ${phoneBefore.scrollY} -> ${oneFinger.scrollY}`);
+  }
+
+  await phone.send("Runtime.evaluate", {
+    expression: `document.querySelector(".leaflet-container")?.scrollIntoView({ block: "center" })`,
+  });
+  await sleep(300);
+  const pinchAt = await mapState(phone.send);
+  await phone.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: pinchAt.x - 30, y: pinchAt.y },
+      { x: pinchAt.x + 30, y: pinchAt.y },
+    ],
+  });
+  await phone.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: pinchAt.x - 70, y: pinchAt.y },
+      { x: pinchAt.x + 70, y: pinchAt.y },
+    ],
+  });
+  await phone.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await sleep(300);
+  const pinched = await mapState(phone.send);
+  if (!(pinched.zoom > pinchAt.zoom)) throw new Error(`two-finger pinch did not zoom: ${pinchAt.zoom} -> ${pinched.zoom}`);
+  await cdp.send("Target.closeTarget", { targetId: phone.targetId });
+  console.log("ok  phone map keeps one finger for the page and zooms with two fingers");
+}
+
 const { chrome, cdp, ws } = await launchChrome();
 let failed = 0;
 try {
@@ -357,6 +540,12 @@ try {
       failed += 1;
       console.error(`fail  ${item.name}: ${error.message}`);
     }
+  }
+  try {
+    await checkMapGestures(cdp);
+  } catch (error) {
+    failed += 1;
+    console.error(`fail  map gestures: ${error.message}`);
   }
 } finally {
   ws.close();
