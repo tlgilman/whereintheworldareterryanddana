@@ -3,6 +3,7 @@ import { JWT } from 'google-auth-library';
 import { TravelData } from '@/app/types/Travel-data';
 import { Photo } from '@/app/types/Photo';
 import { readVisitorRow, type VisitorData } from '@/lib/visitor-rules';
+import { readHike, type Hike } from '@/lib/hikes';
 
 export type { VisitorData };
 
@@ -450,6 +451,87 @@ export const addAlbum = async (album: Omit<AlbumData, 'id' | 'createdAt'>): Prom
 
     invalidateAlbumsCache();
     return newAlbum;
+  });
+};
+
+// Hikes are edited in the sheet. A missing tab is an empty list: this read never creates the tab.
+export const getHikes = async (): Promise<{ hikes: Hike[]; present: boolean }> => {
+  return withRetry(async () => {
+    const doc = await getDoc();
+    const sheet = doc.sheetsByTitle['Hikes'];
+    if (!sheet) return { hikes: [], present: false };
+    await sheet.loadHeaderRow();
+    const rows = await sheet.getRows();
+    const hikes = rows
+      .map((row) => readHike((column) => row.get(column)))
+      .filter((hike): hike is Hike => hike !== null && hike.name !== '' && hike.stop !== '');
+    return { hikes, present: true };
+  });
+};
+
+export const HIKE_REQUEST_HEADERS = [
+  'id',
+  'createdAt',
+  'email',
+  'name',
+  'arrival',
+  'departure',
+  'hikeIds',
+  'partySize',
+  'note',
+] as const;
+
+export type HikeRequest = {
+  id: string;
+  createdAt: string;
+  email: string;
+  name: string;
+  arrival: string;
+  departure: string;
+  hikeIds: string;
+  partySize: string;
+  note: string;
+};
+
+export const addHikeRequest = async (request: Omit<HikeRequest, 'id' | 'createdAt'>): Promise<HikeRequest> => {
+  return withRetry(async () => {
+    const doc = await getDoc();
+    let sheet = doc.sheetsByTitle['HikeRequests'];
+    if (!sheet) {
+      sheet = await doc.addSheet({ title: 'HikeRequests' });
+      await sheet.setHeaderRow([...HIKE_REQUEST_HEADERS]);
+    } else {
+      await ensureSheetHeaders(sheet, [...HIKE_REQUEST_HEADERS]);
+    }
+    const saved: HikeRequest = {
+      id: `hike_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date().toISOString(),
+      ...request,
+    };
+    // Raw, so a note that starts with "=" stays text instead of becoming a formula.
+    await sheet.addRow(saved, { raw: true });
+    return saved;
+  });
+};
+
+export const getHikeRequests = async (): Promise<HikeRequest[]> => {
+  return withRetry(async () => {
+    const doc = await getDoc();
+    const sheet = doc.sheetsByTitle['HikeRequests'];
+    if (!sheet) return [];
+    await ensureSheetHeaders(sheet, [...HIKE_REQUEST_HEADERS]);
+    const rows = await sheet.getRows();
+    return rows.map((row) => ({
+      id: String(row.get('id') || ''),
+      createdAt: String(row.get('createdAt') || ''),
+      email: String(row.get('email') || ''),
+      name: String(row.get('name') || ''),
+      arrival: String(row.get('arrival') || ''),
+      departure: String(row.get('departure') || ''),
+      hikeIds: String(row.get('hikeIds') || ''),
+      partySize: String(row.get('partySize') || ''),
+      note: String(row.get('note') || ''),
+    })).reverse();
   });
 };
 

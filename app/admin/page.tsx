@@ -82,6 +82,13 @@ export default function AdminDashboard() {
             </button>
 
             <button
+              onClick={() => router.push('/admin/hike-requests')}
+              className="inline-flex items-center space-x-1.5 bg-emerald-700 text-white font-semibold px-4 py-2.5 rounded-xl hover:bg-emerald-800 transition-colors text-sm shadow-xs"
+            >
+              <span>Hike requests</span>
+            </button>
+
+            <button
               onClick={() => router.push('/admin/visitors')}
               className="inline-flex items-center space-x-1.5 bg-purple-600 text-white font-semibold px-4 py-2.5 rounded-xl hover:bg-purple-700 transition-colors text-sm shadow-xs"
             >

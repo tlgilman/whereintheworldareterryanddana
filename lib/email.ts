@@ -73,6 +73,34 @@ async function deliver(
   return { success: false };
 }
 
+/** Tell each admin that a hike request arrived. The note is escaped before it goes into the HTML. */
+export async function sendHikeRequestEmail(to: string, request: {
+  name: string;
+  arrival: string;
+  departure: string;
+  partySize: number;
+  hikeIds: string[];
+  note: string;
+}): Promise<EmailResult> {
+  const fromEmail = process.env.SMTP_FROM || "Terry & Dana <noreply@traveltracker.com>";
+  const siteUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const safeName = escapeHtml(request.name);
+  const safeNote = escapeHtml(request.note || "(no note)");
+  const safeHikes = escapeHtml(request.hikeIds.join(", ") || "(none starred)");
+  const html = `
+    <p>${safeName} sent a hike request.</p>
+    <p>Dates: ${escapeHtml(request.arrival)} to ${escapeHtml(request.departure)}</p>
+    <p>Party size: ${request.partySize}</p>
+    <p>Starred hikes: ${safeHikes}</p>
+    <p>Note: ${safeNote}</p>
+    <p><a href="${escapeHtml(siteUrl)}/admin/hike-requests">See hike requests</a></p>
+  `;
+  return deliver(
+    { from: fromEmail, to, subject: "New hike request", html },
+    [`Hike request from ${request.name}`, request.note],
+  );
+}
+
 export async function sendWelcomeEmail({
   email,
   name,
