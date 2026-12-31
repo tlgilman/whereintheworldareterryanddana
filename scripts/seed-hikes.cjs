@@ -84,7 +84,7 @@ async function openDoc() {
   return doc;
 }
 
-async function appendRows(doc, records) {
+async function appendRows(doc, records, write = apply) {
   const sheet = doc.sheetsByTitle["Hikes"];
   if (!sheet) throw new Error("The Hikes tab is missing. Append does not create it.");
   await sheet.loadHeaderRow();
@@ -97,15 +97,19 @@ async function appendRows(doc, records) {
   const present = new Set(rows.map((row) => String(row.get("id") || "").trim().toLowerCase()));
   const added = records.filter((row) => !present.has(row.id));
 
-  console.log(apply ? "Append" : "Append dry run");
+  console.log(write ? "Append" : "Append dry run");
   console.log(missingHeaders.length ? "Would add header columns at the end: " + missingHeaders.join(", ") : "Header already has the new columns.");
   console.log(`Would append ${added.length} hikes.`);
   console.log("Ids: " + (added.map((row) => row.id).join(", ") || "(none)"));
-  if (!apply) {
+  if (!write) {
     console.log("Nothing was written. Pass --append --apply to add the missing columns and rows.");
     return;
   }
-  if (missingHeaders.length) await sheet.setHeaderRow([...header, ...missingHeaders]);
+  if (missingHeaders.length) {
+    await sheet.setHeaderRow([...header, ...missingHeaders]);
+    // Rows loaded before the header change still use the old column map.
+    await sheet.loadHeaderRow();
+  }
   if (added.length) await sheet.addRows(added, { raw: true });
   console.log(`Appended ${added.length} hikes.`);
 }
@@ -140,17 +144,19 @@ async function seedEmpty(doc, records) {
   console.log(`Wrote ${records.length} hikes.`);
 }
 
-async function fillCells(doc, records) {
-  const sheet = doc.sheetsByTitle["Hikes"];
-  if (!sheet) throw new Error("The Hikes tab is missing. Fill does not create it.");
-  await sheet.loadHeaderRow();
-  const header = sheet.headerValues.map((value) => String(value || "").trim()).filter(Boolean);
-  if (ORIGINAL.some((name, i) => header[i] !== name)) {
-    throw new Error("The existing Hikes header does not start with the original columns. Nothing was written.");
+function columnLetter(index) {
+  let n = index + 1;
+  let label = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    label = String.fromCharCode(65 + rem) + label;
+    n = Math.floor((n - 1) / 26);
   }
-  const missingHeaders = FILL.filter((name) => !header.includes(name));
+  return label;
+}
+
+function plannedFills(rows, records) {
   const byId = new Map(records.map((row) => [row.id, row]));
-  const rows = await sheet.getRows();
   const changes = [];
   for (const row of rows) {
     const id = String(row.get("id") || "").trim().toLowerCase();
@@ -162,22 +168,54 @@ async function fillCells(doc, records) {
       if (!current && next) changes.push({ row, id, column, next });
     }
   }
-  console.log(apply ? "Fill" : "Fill dry run");
+  return changes;
+}
+
+async function fillCells(doc, records, write = apply) {
+  const sheet = doc.sheetsByTitle["Hikes"];
+  if (!sheet) throw new Error("The Hikes tab is missing. Fill does not create it.");
+  await sheet.loadHeaderRow();
+  const header = sheet.headerValues.map((value) => String(value || "").trim()).filter(Boolean);
+  if (ORIGINAL.some((name, i) => header[i] !== name)) {
+    throw new Error("The existing Hikes header does not start with the original columns. Nothing was written.");
+  }
+  const missingHeaders = FILL.filter((name) => !header.includes(name));
+  const rows = await sheet.getRows();
+  const changes = plannedFills(rows, records);
+  console.log(write ? "Fill" : "Fill dry run");
   console.log(missingHeaders.length ? "Would add header columns at the end: " + missingHeaders.join(", ") : "Header already has the numeric columns.");
   for (const column of FILL) {
     const ids = changes.filter((change) => change.column === column).map((change) => change.id);
     console.log(`${column}: ${ids.length}${ids.length ? " (" + ids.join(", ") + ")" : ""}`);
   }
-  if (!apply) {
+  if (!write) {
     console.log("Nothing was written. Pass --fill --apply to add the missing columns and fill empty cells.");
     return;
   }
-  if (missingHeaders.length) await sheet.setHeaderRow([...header, ...missingHeaders]);
-  for (const change of changes) {
-    change.row.set(change.column, change.next);
-    await change.row.save({ raw: true });
+  if (missingHeaders.length) {
+    await sheet.setHeaderRow([...header, ...missingHeaders]);
+    // Rows loaded before the header change still use the old column map.
+    await sheet.loadHeaderRow();
   }
-  console.log(`Filled ${changes.length} cells.`);
+  const fresh = await sheet.getRows();
+  const ready = plannedFills(fresh, records);
+  if (ready.length) {
+    const headerNow = sheet.headerValues.map((value) => String(value || "").trim());
+    const columns = FILL.map((name) => headerNow.indexOf(name));
+    if (columns.some((index) => index < 0)) throw new Error("The numeric columns are missing after the header update. Nothing was filled.");
+    const firstRow = Math.min(...ready.map((change) => change.row.rowNumber));
+    const lastRow = Math.max(...ready.map((change) => change.row.rowNumber));
+    const firstCol = Math.min(...columns);
+    const lastCol = Math.max(...columns);
+    await sheet.loadCells(`${columnLetter(firstCol)}${firstRow}:${columnLetter(lastCol)}${lastRow}`);
+    for (const change of ready) {
+      const cell = sheet.getCell(change.row.rowNumber - 1, headerNow.indexOf(change.column));
+      if (String(cell.value || "").trim()) continue;
+      cell.value = change.next;
+    }
+    await sheet.saveUpdatedCells();
+  }
+  console.log(`Filled ${ready.length} cells.`);
 }
 
 async function main() {
@@ -188,7 +226,11 @@ async function main() {
   else await seedEmpty(doc, records);
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : "Seed failed.");
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : "Seed failed.");
+    process.exit(1);
+  });
+}
+
+module.exports = { fillCells, appendRows, plannedFills, HEADERS, FILL, ORIGINAL };
