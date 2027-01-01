@@ -42,7 +42,8 @@ const OLD_SHAPE = {
       area: "City foothills",
       difficulty: "Easy",
       bestMonths: ["2027-09"],
-      dogs: true,
+      dogs: false,
+      dogNotes: "No dogs.",
       description: "An easy walk.",
       status: "idea",
       trailheadLat: 40.7806,
@@ -245,6 +246,26 @@ async function openPage(cdp, { payload, path, breakStorage }) {
     }, `difficulty pins for ${path}`);
     const wave = pins.find((pin) => pin.text === "P");
     const ensign = pins.find((pin) => pin.text === "H");
+    const badges = await send("Runtime.evaluate", {
+      expression: `(() => {
+        const pins = [...document.querySelectorAll(".hike-pin")];
+        const wavePin = pins.find((pin) => (pin.childNodes[0]?.textContent || pin.textContent || "").trim().startsWith("P"));
+        const ensignPin = pins.find((pin) => (pin.childNodes[0]?.textContent || pin.textContent || "").trim().startsWith("H"));
+        return {
+          wave: Boolean(wavePin?.querySelector(".hike-dog")),
+          ensign: Boolean(ensignPin?.querySelector(".hike-dog")),
+          waveLabel: wavePin?.getAttribute("aria-label") || "",
+          ensignLabel: ensignPin?.getAttribute("aria-label") || "",
+        };
+      })()`,
+      returnByValue: true,
+    });
+    const dogPins = badges.result.value;
+    if (!dogPins?.wave) throw new Error("dog-friendly Wave pin is missing the paw badge");
+    if (dogPins.ensign) throw new Error("no-dogs Ensign Peak pin should not have a paw badge");
+    if (!/dogs allowed/i.test(dogPins.waveLabel)) throw new Error(`Wave pin label missing dogs allowed: ${dogPins.waveLabel}`);
+    if (!/no dogs/i.test(dogPins.ensignLabel)) throw new Error(`Ensign pin label missing no dogs: ${dogPins.ensignLabel}`);
+    console.log(`ok  ${path}: dog badge follows the Dogs OK rule`);
     if (!wave || wave.tier !== "hard" || wave.background !== "rgb(249, 115, 22)" || wave.color !== "rgb(17, 17, 17)") {
       throw new Error(`strenuous permit pin was not orange with dark text: ${JSON.stringify(wave)}`);
     }

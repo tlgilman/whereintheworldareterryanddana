@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { HIKE_PUBLIC_VERSION, advancePermit, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
+import { HIKE_PUBLIC_VERSION, advancePermit, dogsAllowed, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
 import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
 import { windowState, windowsForHike } from "@/lib/hike-permits";
 import { permitRows } from "@/lib/hike-permit-rows";
@@ -157,7 +157,7 @@ export default function HikesClient({
     if (stop !== "all" && hike.stop !== stop) return false;
     if (difficulty !== "all" && hike.difficulty !== difficulty) return false;
     if (month !== "all" && !(hike.bestMonths || []).includes(month)) return false;
-    if (dogsOnly && !hike.dogs) return false;
+    if (dogsOnly && !dogsAllowed(hike)) return false;
     if (permitOnly && !permitNeeded(hike)) return false;
     return true;
   }), sort);
@@ -370,7 +370,8 @@ export default function HikesClient({
             <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Easy").background }} /> easy</span>
             <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Moderate").background }} /> moderate</span>
             <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Strenuous").background }} /> strenuous</span>
-            <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("").background }} /> difficulty not listed</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("").background }} /> difficulty not listed</span>
+            <span className="inline-flex items-center gap-1"><span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-black bg-white" aria-hidden="true"><svg viewBox="0 0 16 16" width="11" height="11"><circle cx="4.2" cy="5.2" r="1.5" fill="#111" /><circle cx="8" cy="3.6" r="1.5" fill="#111" /><circle cx="11.8" cy="5.2" r="1.5" fill="#111" /><ellipse cx="8" cy="10.2" rx="3.1" ry="2.5" fill="#111" /></svg></span> dogs allowed</span>
             . The trail guide below is the same list.
           </p>
         </section>

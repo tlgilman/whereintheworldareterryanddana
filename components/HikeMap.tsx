@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { permitNeeded, type Hike } from "@/lib/hikes";
+import { dogsAllowed, permitNeeded, type Hike } from "@/lib/hikes";
 import { difficultyStyle } from "@/lib/hike-difficulty";
 import { driveLabel, type HomeBase } from "@/lib/hike-sort";
 import ExternalLink, { externalLinkHtml } from "@/components/ExternalLink";
@@ -13,15 +13,23 @@ const TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/Map
 const ATTRIBUTION = `Map services and data available from ${externalLinkHtml("https://www.usgs.gov/programs/national-geospatial-program/national-map", "U.S. Geological Survey, National Geospatial Program")}.`;
 const LEAFLET_PREFIX = externalLinkHtml("https://leafletjs.com", "Leaflet");
 
-function pin(label: string, shape: "house" | "permit" | "hike", difficulty = "") {
+const PAW = `<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><circle cx="4.2" cy="5.2" r="1.5" fill="#111"/><circle cx="8" cy="3.6" r="1.5" fill="#111"/><circle cx="11.8" cy="5.2" r="1.5" fill="#111"/><ellipse cx="8" cy="10.2" rx="3.1" ry="2.5" fill="#111"/></svg>`;
+
+function pin(label: string, shape: "house" | "permit" | "hike", difficulty = "", dogs = false, name = "") {
   const radius = shape === "permit" ? "2px" : "999px";
   const style = shape === "house"
     ? { background: "#1e3a5f", color: "#ffffff", tier: "home" }
     : difficultyStyle(difficulty);
   const width = shape === "house" ? 44 : 28;
+  const badge = dogs
+    ? `<span class="hike-dog" aria-hidden="true" style="position:absolute;top:-7px;right:-7px;display:flex;align-items:center;justify-content:center;width:16px;height:16px;border:1px solid #111;border-radius:999px;background:#fff">${PAW}</span>`
+    : "";
+  const accessible = name
+    ? `${name}, ${dogs ? "dogs allowed" : "no dogs"}`
+    : label;
   return L.divIcon({
     className: "",
-    html: `<span class="hike-pin hike-pin-${style.tier}" data-difficulty="${style.tier}" style="display:flex;align-items:center;justify-content:center;width:${width}px;height:28px;border:2px solid #111;border-radius:${radius};background:${style.background};color:${style.color};font:700 11px sans-serif">${label}</span>`,
+    html: `<span class="hike-pin hike-pin-${style.tier}" data-difficulty="${style.tier}" data-dogs="${dogs ? "yes" : "no"}" role="img" aria-label="${accessible.replace(/"/g, "")}" style="position:relative;display:flex;align-items:center;justify-content:center;width:${width}px;height:28px;border:2px solid #111;border-radius:${radius};background:${style.background};color:${style.color};font:700 11px sans-serif">${label}${badge}</span>`,
     iconSize: [width, 28],
     iconAnchor: [width / 2, 14],
   });
@@ -242,14 +250,17 @@ export default function HikeMap({
           ))}
           {pins.map((hike) => {
             const permit = permitNeeded(hike);
+            const dogs = dogsAllowed(hike);
             return (
               <Marker
                 key={hike.id}
                 position={[hike.trailheadLat!, hike.trailheadLon!]}
-                icon={pin(permit ? "P" : "H", permit ? "permit" : "hike", hike.difficulty)}
+                icon={pin(permit ? "P" : "H", permit ? "permit" : "hike", hike.difficulty, dogs, hike.name)}
                 keyboard
+                title={`${hike.name}, ${dogs ? "dogs allowed" : "no dogs"}`}
+                alt={`${hike.name}, ${dogs ? "dogs allowed" : "no dogs"}`}
               >
-                <Tooltip>{hike.name}</Tooltip>
+                <Tooltip>{hike.name}. {dogs ? "Dogs allowed" : "No dogs"}</Tooltip>
                 <Popup>
                   <strong>{hike.name}</strong>
                   <br />
@@ -258,6 +269,9 @@ export default function HikeMap({
                   {driveLabel(hike, bases)}
                   <br />
                   {hike.difficulty}
+                  <br />
+                  {dogs ? "Dogs allowed" : "No dogs"}
+                  {hike.dogNotes ? `. ${hike.dogNotes}` : ""}
                   <br />
                   {permit ? hike.permitType || "permit" : "no permit"}
                   <br />

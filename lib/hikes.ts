@@ -121,6 +121,11 @@ function dogsFlag(value: unknown): boolean {
   return yes(text(value, 12));
 }
 
+/** Same test the Dogs OK filter uses. Blank and unknown values are not allowed. */
+export function dogsAllowed(hike: { dogs?: unknown }): boolean {
+  return hike.dogs === true;
+}
+
 /** An https link, or empty. Anything else is dropped so a sheet cell cannot become a javascript: link. */
 export function httpsLink(value: string): string {
   if (!value) return "";
