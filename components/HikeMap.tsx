@@ -36,18 +36,33 @@ function boundsOf(points: [number, number][]) {
   return L.latLngBounds(points.map((point) => L.latLng(point[0], point[1])));
 }
 
-function fitPins(map: L.Map, points: [number, number][], animate: boolean) {
+const fitIds = new WeakMap<L.Map, number>();
+
+function fitPins(map: L.Map, points: [number, number][]) {
   if (points.length === 0) return;
   const bounds = boundsOf(points);
+  const fitId = (fitIds.get(map) || 0) + 1;
+  fitIds.set(map, fitId);
+  // A stop or filter click can land while the first fit is still animating.
+  // Cancel that flight, then measure the container before fitting again.
+  map.stop();
+  map.invalidateSize();
   map.setMinZoom(3);
-  map.setMaxBounds(bounds.pad(0.75));
-  map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12, animate });
+  map.setMaxBounds(null);
+  // Apply the fit immediately. An animated fit can be overwritten when the
+  // previous fit is still flying, which leaves the old zoom in place.
+  map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12, animate: false });
   const settle = () => {
+    if (fitIds.get(map) !== fitId) return;
+    // A zoom-button animation can finish after this fit and put the old zoom back.
+    map.stop();
+    map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12, animate: false });
     map.setMinZoom(Math.max(3, Math.floor(map.getZoom()) - 1));
-    map.setMaxBounds(bounds.pad(0.75));
+    // Set the pan limit only after the fitted view is in place. Setting it
+    // before the fit can pan the map away from the pins.
+    map.setMaxBounds(bounds.pad(1));
   };
-  map.once("moveend", settle);
-  window.setTimeout(settle, animate ? 450 : 0);
+  window.setTimeout(settle, 400);
 }
 
 function Fit({ points, fitKey }: { points: [number, number][]; fitKey: number }) {
@@ -56,7 +71,8 @@ function Fit({ points, fitKey }: { points: [number, number][]; fitKey: number })
   const latest = useRef(points);
   latest.current = points;
   useEffect(() => {
-    fitPins(map, latest.current, true);
+    const fit = () => fitPins(map, latest.current);
+    fit();
   }, [map, key, fitKey]);
   return null;
 }
@@ -83,9 +99,14 @@ function MapState() {
     const publish = () => {
       const center = map.getCenter();
       const node = map.getContainer();
+      const bounds = map.getBounds();
       node.dataset.zoom = map.getZoom().toFixed(2);
       node.dataset.lat = center.lat.toFixed(5);
       node.dataset.lng = center.lng.toFixed(5);
+      node.dataset.south = bounds.getSouth().toFixed(5);
+      node.dataset.west = bounds.getWest().toFixed(5);
+      node.dataset.north = bounds.getNorth().toFixed(5);
+      node.dataset.east = bounds.getEast().toFixed(5);
     };
     publish();
     map.on("move zoom moveend zoomend", publish);

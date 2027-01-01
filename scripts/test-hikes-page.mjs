@@ -522,6 +522,132 @@ async function checkMapGestures(cdp) {
   console.log("ok  phone map keeps one finger for the page and zooms with two fingers");
 }
 
+function fitHike(id, stop, name, difficulty, lat, lon, permitType = "") {
+  return {
+    id,
+    stop,
+    name,
+    area: "",
+    link: "",
+    difficulty,
+    distance: "",
+    gain: "",
+    drive: "",
+    bestMonths: [],
+    dogs: false,
+    dogNotes: "",
+    accessNotes: "",
+    permitLink: permitType ? "https://www.nps.gov/glca/planyourvisit/permitsandreservations.htm" : "",
+    permitDeadlineNotes: "",
+    description: "",
+    status: "idea",
+    plannedDate: "",
+    permitType,
+    permitIds: [],
+    trailheadLat: lat,
+    trailheadLon: lon,
+  };
+}
+
+const FIT_HIKES = {
+  version: 3,
+  hikes: [
+    fitHike("hurricane-taylor-creek", "Hurricane, UT", "Taylor Creek", "Moderate", 37.4619, -113.1995),
+    fitHike("hurricane-west-canyon-road", "Hurricane, UT", "West Canyon Road", "Moderate", 37.1936, -113.6484),
+    fitHike("hurricane-red-reef", "Hurricane, UT", "Red Reef Trail", "Easy", 37.2245, -113.4063),
+    fitHike("hurricane-wave", "Hurricane, UT", "The Wave", "Strenuous", 37.0191, -112.0249, "lottery"),
+    fitHike("hurricane-coyote-gulch", "Hurricane, UT", "Coyote Gulch", "", 37.38568, -111.13264, "permit"),
+    fitHike("hurricane-angels-landing", "Hurricane, UT", "Angels Landing", "Strenuous", 37.252, -112.956, "lottery"),
+    fitHike("slc-ensign", "Salt Lake City, Utah", "Ensign Peak", "Easy", 40.7806, -111.8882),
+  ],
+};
+
+async function checkHurricaneFit(cdp) {
+  const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
+  const send = (method, params) => cdp.send(method, params, sessionId);
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Fetch.enable", {
+    patterns: [
+      { urlPattern: "*://*/api/hikes/public*", requestStage: "Request" },
+      { urlPattern: "*://*/api/travel-data*", requestStage: "Request" },
+      { urlPattern: "*://*/api/auth/session*", requestStage: "Request" },
+    ],
+  });
+  cdp.on(async (message) => {
+    if (message.sessionId !== sessionId || message.method !== "Fetch.requestPaused") return;
+    const { requestId, request } = message.params;
+    const url = request.url;
+    try {
+      let body = "{}";
+      if (url.includes("/api/hikes/public")) body = JSON.stringify(FIT_HIKES);
+      else if (url.includes("/api/travel-data")) {
+        body = JSON.stringify([{ location: "Hurricane, UT", arrivalDate: "2027-04-01", departureDate: "2027-06-30", coordinates: { lat: 37.18, lon: -113.304627 } }]);
+      }
+      await send("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 200,
+        responseHeaders: [{ name: "Content-Type", value: "application/json" }],
+        body: Buffer.from(body).toString("base64"),
+      });
+    } catch {
+      // The page may already have been closed.
+    }
+  });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: `${BASE}/hikes` });
+  await waitFor(async () => {
+    const result = await send("Runtime.evaluate", {
+      expression: `document.querySelectorAll(".leaflet-marker-icon").length > 2`,
+      returnByValue: true,
+    });
+    return result.result.value === true;
+  }, "map pins before the Hurricane click");
+  // Click while the first fit may still be animating. That used to leave the All stops zoom.
+  await send("Runtime.evaluate", {
+    expression: `[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Hurricane, UT")?.click()`,
+  });
+  const fitted = await waitFor(async () => {
+    const result = await send("Runtime.evaluate", {
+      expression: `(() => {
+        const map = document.querySelector(".leaflet-container");
+        if (!map || !map.dataset.south) return null;
+        const pins = ${JSON.stringify(FIT_HIKES.hikes.filter((hike) => hike.stop.startsWith("Hurricane")).map((hike) => [hike.trailheadLat, hike.trailheadLon]))};
+        const south = Number(map.dataset.south);
+        const west = Number(map.dataset.west);
+        const north = Number(map.dataset.north);
+        const east = Number(map.dataset.east);
+        const zoom = Number(map.dataset.zoom);
+        const inside = pins.every(([lat, lon]) => lat >= south && lat <= north && lon >= west && lon <= east);
+        return zoom >= 8 && inside ? { zoom, south, west, north, east } : null;
+      })()`,
+      returnByValue: true,
+    });
+    return result.result.value;
+  }, "Hurricane map fit");
+  if (!(fitted.zoom >= 8)) throw new Error(`Hurricane zoom stayed at ${fitted.zoom}`);
+
+  await send("Runtime.evaluate", { expression: `document.querySelector(".leaflet-control-zoom-in")?.click()` });
+  await sleep(400);
+  await send("Runtime.evaluate", {
+    expression: `[...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Fit all pins")?.click()`,
+  });
+  const restored = await waitFor(async () => {
+    const result = await send("Runtime.evaluate", {
+      expression: `(() => {
+        const map = document.querySelector(".leaflet-container");
+        const zoom = Number(map?.dataset.zoom);
+        return zoom >= 8 && Math.abs(zoom - ${fitted.zoom}) < 0.3 ? zoom : null;
+      })()`,
+      returnByValue: true,
+    });
+    return result.result.value;
+  }, "Fit all pins restored the Hurricane view");
+  await cdp.send("Target.closeTarget", { targetId });
+  console.log(`ok  Hurricane fit holds zoom ${fitted.zoom} after an early click, and Fit all pins restores ${restored}`);
+}
+
 const { chrome, cdp, ws } = await launchChrome();
 let failed = 0;
 try {
@@ -574,6 +700,12 @@ try {
   } catch (error) {
     failed += 1;
     console.error(`fail  map gestures: ${error.message}`);
+  }
+  try {
+    await checkHurricaneFit(cdp);
+  } catch (error) {
+    failed += 1;
+    console.error(`fail  hurricane fit: ${error.message}`);
   }
 } finally {
   ws.close();
