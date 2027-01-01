@@ -62,9 +62,16 @@ function readRecords() {
   const csv = parseCsv(fs.readFileSync(path.join(__dirname, "hikes-seed.csv"), "utf8"));
   if (csv[0].join(",") !== HEADERS.join(",")) throw new Error("The seed file header does not match the Hikes columns.");
   const records = csv.slice(1).map((row) => Object.fromEntries(HEADERS.map((key, i) => [key, row[i] || ""])));
-  if (records.length !== 37) throw new Error("Expected 37 seed rows.");
-  if (records.some((row) => row.status !== "idea" || row.visible !== "yes")) {
-    throw new Error("Every seed row must start as status idea and visible yes.");
+  if (records.length !== 38) throw new Error("Expected 38 seed rows.");
+  if (records.some((row) => row.visible !== "yes")) {
+    throw new Error("Every seed row must be visible yes.");
+  }
+  if (records.some((row) => row.id !== "hurricane-coyote-gulch" && row.status !== "idea")) {
+    throw new Error("Every seed row except Coyote Gulch must start as status idea.");
+  }
+  const coyote = records.find((row) => row.id === "hurricane-coyote-gulch");
+  if (!coyote || coyote.status !== "planned" || coyote.plannedDate) {
+    throw new Error("Coyote Gulch must be planned, with no planned date yet.");
   }
   return records;
 }

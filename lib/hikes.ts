@@ -189,6 +189,13 @@ type HikeLike = {
   status?: unknown;
 };
 
+/** A permit that has to be applied for or bought ahead of the trip. */
+export function advancePermit(hike: HikeLike): boolean {
+  const permitType = text(hike.permitType, 20).toLowerCase();
+  if (permitType && permitType !== "none") return true;
+  return stringList(hike.permitIds, 12, 64, (part) => ID.test(part.toLowerCase())).length > 0;
+}
+
 export function permitNeeded(hike: HikeLike): boolean {
   const permitType = text(hike.permitType, 20).toLowerCase();
   if (permitType && permitType !== "none") return true;
