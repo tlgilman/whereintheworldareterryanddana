@@ -9,7 +9,7 @@ const hikes = await import(pathToFileURL(join(root, "lib/hikes.ts")).href);
 const permits = await import(pathToFileURL(join(root, "lib/hike-permits.ts")).href);
 const difficulty = await import(pathToFileURL(join(root, "lib/hike-difficulty.ts")).href);
 
-const { normalizeHike, readPublicHikes, permitNeeded, permitBadge, advancePermit, optionalNumber, HIKE_PUBLIC_VERSION } = hikes;
+const { normalizeHike, readPublicHikes, permitNeeded, permitBadge, advancePermit, dogsAllowed, optionalNumber, HIKE_PUBLIC_VERSION } = hikes;
 const { windowsForHike } = permits;
 const { difficultyTier, difficultyStyle } = difficulty;
 
@@ -149,6 +149,19 @@ check("difficulty names map to a tier, and a mixed rating takes the harder one",
   assert.equal(difficultyTier("Scenic"), "unknown");
   assert.equal(difficultyStyle("Moderate").color, "#111111");
   assert.equal(difficultyStyle("Strenuous").background, "#f97316");
+});
+
+check("dogs allowed matches the Dogs OK filter, and blank stays not allowed", () => {
+  assert.equal(normalizeHike({ id: "a", name: "A", dogs: "yes" }).dogs, true);
+  assert.equal(normalizeHike({ id: "b", name: "B", dogs: "YES" }).dogs, true);
+  assert.equal(normalizeHike({ id: "c", name: "C", dogs: true }).dogs, true);
+  assert.equal(normalizeHike({ id: "d", name: "D", dogs: "no" }).dogs, false);
+  assert.equal(normalizeHike({ id: "e", name: "E", dogs: false }).dogs, false);
+  assert.equal(normalizeHike({ id: "f", name: "F", dogs: "" }).dogs, false);
+  assert.equal(normalizeHike({ id: "g", name: "G" }).dogs, false);
+  assert.equal(dogsAllowed({ dogs: true }), true);
+  assert.equal(dogsAllowed({ dogs: false }), false);
+  assert.equal(dogsAllowed({}), false);
 });
 
 console.log(`${passed} passed`);
