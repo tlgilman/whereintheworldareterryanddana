@@ -226,6 +226,34 @@ async function openPage(cdp, { payload, path, breakStorage }) {
     return null;
   }, `page text for ${path}`);
 
+  // Pin colors follow difficulty. The Wave is strenuous, Ensign Peak is easy.
+  if (payload === OLD_SHAPE) {
+    const pins = await waitFor(async () => {
+      const result = await send("Runtime.evaluate", {
+        expression: `(() => {
+          const pins = [...document.querySelectorAll(".hike-pin")].map((node) => ({
+            text: (node.textContent || "").trim(),
+            tier: node.getAttribute("data-difficulty") || "",
+            background: getComputedStyle(node).backgroundColor,
+            color: getComputedStyle(node).color,
+          }));
+          return pins.length ? pins : null;
+        })()`,
+        returnByValue: true,
+      });
+      return result.result.value;
+    }, `difficulty pins for ${path}`);
+    const wave = pins.find((pin) => pin.text === "P");
+    const ensign = pins.find((pin) => pin.text === "H");
+    if (!wave || wave.tier !== "hard" || wave.background !== "rgb(249, 115, 22)" || wave.color !== "rgb(17, 17, 17)") {
+      throw new Error(`strenuous permit pin was not orange with dark text: ${JSON.stringify(wave)}`);
+    }
+    if (!ensign || ensign.tier !== "easy" || ensign.background !== "rgb(22, 101, 52)" || ensign.color !== "rgb(255, 255, 255)") {
+      throw new Error(`easy hike pin was not green with white text: ${JSON.stringify(ensign)}`);
+    }
+    console.log(`ok  ${path}: map pins use the difficulty colors`);
+  }
+
   // The map attribution is an off-site link, and it appears after the client map loads.
   await waitFor(async () => {
     const result = await send("Runtime.evaluate", {

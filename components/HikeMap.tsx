@@ -5,6 +5,7 @@ import { MapContainer, Marker, Popup, TileLayer, Tooltip, useMap } from "react-l
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { permitNeeded, type Hike } from "@/lib/hikes";
+import { difficultyStyle } from "@/lib/hike-difficulty";
 import { driveLabel, type HomeBase } from "@/lib/hike-sort";
 import ExternalLink, { externalLinkHtml } from "@/components/ExternalLink";
 
@@ -12,13 +13,15 @@ const TILES = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/Map
 const ATTRIBUTION = `Map services and data available from ${externalLinkHtml("https://www.usgs.gov/programs/national-geospatial-program/national-map", "U.S. Geological Survey, National Geospatial Program")}.`;
 const LEAFLET_PREFIX = externalLinkHtml("https://leafletjs.com", "Leaflet");
 
-function pin(label: string, shape: "house" | "permit" | "hike") {
+function pin(label: string, shape: "house" | "permit" | "hike", difficulty = "") {
   const radius = shape === "permit" ? "2px" : "999px";
-  const background = shape === "house" ? "#1e3a5f" : shape === "permit" ? "#7c2d12" : "#14532d";
+  const style = shape === "house"
+    ? { background: "#1e3a5f", color: "#ffffff", tier: "home" }
+    : difficultyStyle(difficulty);
   const width = shape === "house" ? 44 : 28;
   return L.divIcon({
     className: "",
-    html: `<span style="display:flex;align-items:center;justify-content:center;width:${width}px;height:28px;border:2px solid #111;border-radius:${radius};background:${background};color:#fff;font:700 11px sans-serif">${label}</span>`,
+    html: `<span class="hike-pin hike-pin-${style.tier}" data-difficulty="${style.tier}" style="display:flex;align-items:center;justify-content:center;width:${width}px;height:28px;border:2px solid #111;border-radius:${radius};background:${style.background};color:${style.color};font:700 11px sans-serif">${label}</span>`,
     iconSize: [width, 28],
     iconAnchor: [width / 2, 14],
   });
@@ -222,7 +225,7 @@ export default function HikeMap({
               <Marker
                 key={hike.id}
                 position={[hike.trailheadLat!, hike.trailheadLon!]}
-                icon={pin(permit ? "P" : "H", permit ? "permit" : "hike")}
+                icon={pin(permit ? "P" : "H", permit ? "permit" : "hike", hike.difficulty)}
                 keyboard
               >
                 <Tooltip>{hike.name}</Tooltip>

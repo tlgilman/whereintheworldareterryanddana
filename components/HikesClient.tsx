@@ -7,6 +7,7 @@ import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan }
 import { windowState, windowsForHike } from "@/lib/hike-permits";
 import { permitRows } from "@/lib/hike-permit-rows";
 import { driveLabel, sortHikes, type HomeBase, type SortMode } from "@/lib/hike-sort";
+import { DIFFICULTY_LABEL_COLOR, difficultyStyle, difficultyTier } from "@/lib/hike-difficulty";
 import HikeMap from "@/components/HikeMapLoader";
 import ExternalLink from "@/components/ExternalLink";
 
@@ -362,7 +363,16 @@ export default function HikesClient({
             <button type="button" onClick={() => setMapStop("")} className="rounded-full border border-gray-300 px-3 py-1 text-sm">All stops</button>
           </div>
           <HikeMap hikes={mapHikes} bases={homeBases.filter((base) => !mapStop || base.name === mapStop || mapStop.split(",")[0] === base.name.split(",")[0])} focusId={focusId} starred={plan.stars} onStar={toggleStar} />
-          <p className="text-sm text-gray-600">A pin marked Home is a home base. A round pin marked H is a hike with no permit listed. A square pin marked P needs a permit or ticket. The trail guide below is the same list.</p>
+          <p className="text-sm text-gray-600">
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-flex h-5 w-8 items-center justify-center rounded-full border-2 border-black text-[10px] font-bold text-white" style={{ background: "#1e3a5f" }}>Home</span> home base</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-flex h-5 w-5 items-center justify-center rounded-full border-2 border-black text-[10px] font-bold text-white" style={{ background: difficultyStyle("").background }}>H</span> no permit</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-flex h-5 w-5 items-center justify-center border-2 border-black text-[10px] font-bold text-white" style={{ background: difficultyStyle("").background, borderRadius: 2 }}>P</span> permit or ticket</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Easy").background }} /> easy</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Moderate").background }} /> moderate</span>
+            <span className="mr-2 inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("Strenuous").background }} /> strenuous</span>
+            <span className="inline-flex items-center gap-1"><span className="inline-block h-3 w-3 rounded-sm border border-black" style={{ background: difficultyStyle("").background }} /> difficulty not listed</span>
+            . The trail guide below is the same list.
+          </p>
         </section>
 
         <section className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
@@ -402,7 +412,7 @@ export default function HikesClient({
                       <p className="font-semibold">
                         {hike.link ? <ExternalLink className="text-blue-700 underline" href={hike.link}>{hike.name}</ExternalLink> : hike.name}
                       </p>
-                      <p className="text-sm text-gray-600 flex flex-wrap items-center gap-2">{hike.stop} · {hike.area} · {hike.difficulty} <Badge label={permitBadge(hike)} /></p>
+                      <p className="text-sm text-gray-600 flex flex-wrap items-center gap-2">{hike.stop} · {hike.area} · <span style={{ color: DIFFICULTY_LABEL_COLOR[difficultyTier(hike.difficulty)] }}>{hike.difficulty || "Difficulty not listed"}</span> <Badge label={permitBadge(hike)} /></p>
                     </div>
                     <button type="button" onClick={() => toggleStar(hike.id)} className="text-sm font-semibold text-blue-700">
                       {plan.stars.includes(hike.id) ? "Starred" : "Star"}

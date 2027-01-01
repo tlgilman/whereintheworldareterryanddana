@@ -7,9 +7,11 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const hikes = await import(pathToFileURL(join(root, "lib/hikes.ts")).href);
 const permits = await import(pathToFileURL(join(root, "lib/hike-permits.ts")).href);
+const difficulty = await import(pathToFileURL(join(root, "lib/hike-difficulty.ts")).href);
 
 const { normalizeHike, readPublicHikes, permitNeeded, permitBadge, advancePermit, optionalNumber, HIKE_PUBLIC_VERSION } = hikes;
 const { windowsForHike } = permits;
+const { difficultyTier, difficultyStyle } = difficulty;
 
 let passed = 0;
 function check(name, fn) {
@@ -131,6 +133,22 @@ check("a free self-issued permit is needed but is not an advance permit", () => 
   assert.equal(permitBadge(raw), "permit");
   assert.equal(advancePermit(raw), false);
   assert.equal(advancePermit({ permitType: "lottery", permitIds: ["wave-2027-04"] }), true);
+});
+
+check("difficulty names map to a tier, and a mixed rating takes the harder one", () => {
+  assert.equal(difficultyTier("Easy"), "easy");
+  assert.equal(difficultyTier("easy"), "easy");
+  assert.equal(difficultyTier("Moderate"), "moderate");
+  assert.equal(difficultyTier("medium"), "moderate");
+  assert.equal(difficultyTier("Strenuous"), "hard");
+  assert.equal(difficultyTier("HARD"), "hard");
+  assert.equal(difficultyTier("Easy to moderate"), "moderate");
+  assert.equal(difficultyTier("Moderate-strenuous"), "hard");
+  assert.equal(difficultyTier(""), "unknown");
+  assert.equal(difficultyTier("   "), "unknown");
+  assert.equal(difficultyTier("Scenic"), "unknown");
+  assert.equal(difficultyStyle("Moderate").color, "#111111");
+  assert.equal(difficultyStyle("Strenuous").background, "#f97316");
 });
 
 console.log(`${passed} passed`);
