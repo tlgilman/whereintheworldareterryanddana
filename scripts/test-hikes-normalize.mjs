@@ -8,7 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const hikes = await import(pathToFileURL(join(root, "lib/hikes.ts")).href);
 const permits = await import(pathToFileURL(join(root, "lib/hike-permits.ts")).href);
 
-const { normalizeHike, readPublicHikes, permitNeeded, permitBadge, optionalNumber, HIKE_PUBLIC_VERSION } = hikes;
+const { normalizeHike, readPublicHikes, permitNeeded, permitBadge, advancePermit, optionalNumber, HIKE_PUBLIC_VERSION } = hikes;
 const { windowsForHike } = permits;
 
 let passed = 0;
@@ -120,6 +120,17 @@ check("helpers tolerate a hike that still lacks permitIds", () => {
   assert.equal(permitNeeded(raw), true);
   assert.equal(permitBadge(raw), "permit");
   assert.equal(windowsForHike(undefined, undefined).length, 0);
+});
+
+check("a free self-issued permit is needed but is not an advance permit", () => {
+  const raw = {
+    permitLink: "https://www.nps.gov/glca/planyourvisit/permitsandreservations.htm",
+    permitDeadlineNotes: "Free overnight permit, self-issued at the trailhead.",
+  };
+  assert.equal(permitNeeded(raw), true);
+  assert.equal(permitBadge(raw), "permit");
+  assert.equal(advancePermit(raw), false);
+  assert.equal(advancePermit({ permitType: "lottery", permitIds: ["wave-2027-04"] }), true);
 });
 
 console.log(`${passed} passed`);

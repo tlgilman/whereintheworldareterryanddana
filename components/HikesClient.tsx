@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
-import { HIKE_PUBLIC_VERSION, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
+import { HIKE_PUBLIC_VERSION, advancePermit, isPlanned, permitBadge, permitNeeded, readPublicHikes, type Hike } from "@/lib/hikes";
 import { isoDay, monthsBetween, overlaps, planSearch, readPlan, type VisitPlan } from "@/lib/hike-plan";
 import { windowState, windowsForHike } from "@/lib/hike-permits";
 import { permitRows } from "@/lib/hike-permit-rows";
@@ -241,6 +241,9 @@ export default function HikesClient({
                   <Badge label={row.kind} />
                   {row.permitLink && <ExternalLink className="text-sm font-semibold text-blue-800 underline" href={row.permitLink}>Permit page</ExternalLink>}
                 </p>
+                {row.chips.length === 0 && hikes.find((hike) => hike.id === row.hikeId)?.permitDeadlineNotes && (
+                  <p className="mt-2 text-sm text-gray-700">{hikes.find((hike) => hike.id === row.hikeId)?.permitDeadlineNotes}</p>
+                )}
                 <ul className="mt-2 flex flex-wrap gap-2">
                   {row.chips.map((chip) => (
                     <li
@@ -268,7 +271,7 @@ export default function HikesClient({
                   <p className="text-sm text-gray-600">
                     {hike.stop}
                     {hike.plannedDate ? ` · ${hike.plannedDate}` : ""}
-                    {hike.status === "planned" && permitNeeded(hike) ? " · permit pending" : ""}
+                    {hike.status === "planned" && advancePermit(hike) ? " · permit pending" : ""}
                   </p>
                 </li>
               ))}
